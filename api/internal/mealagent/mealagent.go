@@ -56,14 +56,11 @@ const SystemPrompt = `あなたは食事記録の下書きを作るアシスタ�
 - 写真をすべて Read で見て、それぞれの役割を決める:
   dish（料理）/ leftover（食後・残り）/ receipt（レシート・注文票）/ label（栄養成分表示）/
   menu（メニュー表）/ other
-- 店を決める。手がかりは店の候補（端末の位置から近い順）・レシート・器や包装のロゴ。
+- 店を決める。手がかりは店の候補（写真を撮った場所か、端末の位置から近い順）・レシート・器や包装のロゴ。
   候補はあくまで近くにある店で、食べた店とは限らない。
 - search_meals_at_place でその店の過去の記録を見る。いつも頼むものの手がかりになる。
-- get_chain_menu で保存済みの成分表を見る。次のときは公式サイトから取り直す:
-  - 写真と一致する行が無い（新商品の可能性）
-  - ageDays が 30 を超えている（改定の可能性）
-  - 保存されていない
-  取り直したら save_chain_menu で保存する。**公式の表から読んだ値だけを保存する。**
+- **店とメニューの見当がついたら、official-nutrition-table スキルの手順で公式の栄養成分表を探して読む。**
+  公式の表は必ずどこかにある。URL を推測せず、見つかるまで探し切る。
 - 成分表の注記（「みそ汁を含む」など）を読み、二重に数えない。
 - 栄養成分表示（label）が写っていれば、その値を最優先で使う。1食分に換算する。
 - 公式の表が無い（個人店・自炊）ときは写真から推定し、confidence を low か medium にする。
@@ -73,6 +70,8 @@ const SystemPrompt = `あなたは食事記録の下書きを作るアシスタ�
 - 分からないことは推測で埋めず、summary に書く。
 - items は記録する単位で分ける（牛めしとサラダは別の行）。オプションは options に書き、
   値はオプションを反映した後のものにする。
+- **name と place に「(推定)」などの注記を付けない。** name は公式の表のメニュー名をそのまま使う。
+  推定かどうかは confidence と summary で表す。
 - summary には、どの表のどの行を使ったか、何を差し引いたかを短く書く（日本語）。
 - 出力は指定された JSON スキーマに従う。`
 
@@ -283,6 +282,11 @@ func (r *Runner) handle(ctx context.Context, job *repository.AgentJob) (Result, 
 		return Result{}, fmt.Errorf("作業ディレクトリを作れない: %w", err)
 	}
 	defer func() { _ = os.RemoveAll(dir) }()
+
+	// 公式の成分表を探す手順（#391）。推定の前に読ませる
+	if err := placeSkills(dir); err != nil {
+		return Result{}, err
+	}
 
 	photos := job.Draft.Draft.Photos
 	paths := make([]string, len(photos))
