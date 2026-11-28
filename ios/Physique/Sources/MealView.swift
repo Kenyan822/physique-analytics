@@ -91,7 +91,11 @@ struct MealView: View {
                 // **キーボードの上から記録できる。** 打ってそのまま押せる形が
                 // この画面の狙いに合う（#202）
                 action: model.draft.isEmpty ? nil
-                    : ("記録", { Task { await model.record() } })
+                    : ("記録", { Task { await model.record() } }),
+                // **打っている最中にやり直せる。** ✨ メニューの中だけだと
+                // 気付かれなかった。取り消しは Form の記録ボタンの下に出る
+                secondary: model.canResetDraft && !model.isWorking
+                    ? ("リセット", { model.resetDraft() }) : nil
             )
             .sheet(isPresented: $editingTarget) {
                 targetSheet

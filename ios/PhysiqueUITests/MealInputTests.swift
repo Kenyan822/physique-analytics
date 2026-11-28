@@ -26,22 +26,17 @@ final class MealInputTests: XCTestCase {
     ///
     /// **打っている最中に押せること**を見る。記録ボタンはキーボードの下に
     /// あるので（記録はキーボード上のバーから押す）、Form の中に置くと
-    /// やり直したいときに届かない。
+    /// やり直したいときに届かない。✨ メニューの中だけだと気付かれなかったので、
+    /// キーボードの上のバーにも出している。
     func test_入力をリセットして取り消せる() {
-        let menu = app.buttons["unknownMacros"]
-        XCTAssertTrue(menu.waitForExistence(timeout: UITimeout.slow), "メニューが出ること")
-
         // 空のときに押せないことは MealDraftResetTests で見ている。
         // ここで見るのは**打っている最中に届くか**だけ
         type("30", into: "draftP")
 
-        // **キーボードが出たままでも開ける。** ツールバーは隠れない
-        XCTAssertTrue(menu.isHittable, "打っている最中もメニューが押せること")
-        menu.tap()
-
-        let reset = app.buttons["resetDraft"]
-        XCTAssertTrue(reset.waitForExistence(timeout: UITimeout.normal), "リセットが出ること")
-        XCTAssertTrue(reset.isEnabled, "入力したら押せること")
+        let reset = app.buttons["keyboardSecondaryAction"]
+        XCTAssertTrue(reset.waitForExistence(timeout: UITimeout.normal), "キーボードの上にリセットが出ること")
+        XCTAssertEqual(reset.label, "リセット")
+        XCTAssertTrue(reset.isHittable, "打っている最中も押せること")
         reset.tap()
 
         let undo = app.buttons["undoReset"]
@@ -50,6 +45,7 @@ final class MealInputTests: XCTestCase {
         undo.tap()
 
         XCTAssertFalse(app.buttons["undoReset"].exists, "戻したら取り消しは消えること")
+        XCTAssertEqual(app.textFields["draftP"].value as? String, "30", "入力が戻ること")
     }
 
     /// #261。**飲み会は1品ずつ記録できない。** kcal だけで残す入口。
