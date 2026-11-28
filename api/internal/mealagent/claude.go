@@ -1,0 +1,104 @@
+package mealagent
+
+import (
+	"bytes"
+	"context"
+	"fmt"
+	"os"
+	"os/exec"
+	"strings"
+	"time"
+)
+
+// agentTools はエージェントが使える道具。**組み込みは読むことと Web だけ。**
+// Bash・Edit・Write は渡さない（--tools で存在自体を消す）。
+var (
+	builtinTools = []string{"Read", "WebSearch", "WebFetch"}
+	mcpTools     = []string{
+		"mcp__physique__search_meals_at_place",
+		"mcp__physique__get_chain_menu",
+		"mcp__physique__save_chain_menu",
+	}
+)
+
+// ClaudeConfig は Claude Code のヘッドレス実行の設定。
+type ClaudeConfig struct {
+	// Bin は claude の実行ファイル
+	Bin string
+	// MCPConfig はエージェント用 MCP（physique-mcp -agent）を指す設定ファイル
+	MCPConfig string
+	// Model は使うモデル。空なら Claude Code の既定
+	Model   string
+	Timeout time.Duration
+}
+
+// ClaudeCLI は `claude -p` でエージェントを動かす。
+//
+// 認証は環境変数 CLAUDE_CODE_OAUTH_TOKEN（`claude setup-token` で発行）。
+// API キーの従量課金を増やさない（ADR-0019）。
+type ClaudeCLI struct {
+	cfg ClaudeConfig
+}
+
+// NewClaudeCLI は ClaudeCLI を作る。
+func NewClaudeCLI(cfg ClaudeConfig) *ClaudeCLI {
+	if cfg.Bin == "" {
+		cfg.Bin = "claude"
+	}
+	if cfg.Timeout == 0 {
+		cfg.Timeout = 5 * time.Minute
+	}
+
+	return &ClaudeCLI{cfg: cfg}
+}
+
+// Args は claude に渡す引数。テストと手元での再現のために公開している。
+func (c *ClaudeCLI) Args(prompt string) []string {
+	args := []string{
+		"-p", prompt,
+		"--output-format", "json",
+		"--json-schema", ProposalSchema,
+		"--system-prompt", SystemPrompt,
+		"--tools", strings.Join(builtinTools, ","),
+		"--allowedTools", strings.Join(append(append([]string{}, builtinTools...), mcpTools...), ","),
+		// 許可していないものは確認せずに拒否する（ヘッドレスなので確認する相手がいない）
+		"--permission-mode", "dontAsk",
+		// 指定した MCP だけを読む。手元で動かしたときに分析用の physique が混ざらない
+		"--strict-mcp-config", "--mcp-config", c.cfg.MCPConfig,
+		// 作業ディレクトリの設定ファイルだけを読む。手元の ~/.claude の設定や CLAUDE.md を混ぜない
+		"--setting-sources", "project",
+	}
+	if c.cfg.Model != "" {
+		args = append(args, "--model", c.cfg.Model)
+	}
+
+	return args
+}
+
+// Run は1回推定する。
+func (c *ClaudeCLI) Run(ctx context.Context, req Request) (Result, error) {
+	ctx, cancel := context.WithTimeout(ctx, c.cfg.Timeout)
+	defer cancel()
+
+	//nolint:gosec // G204: Bin は設定（環境変数）から、引数はこのパッケージで組み立てる。シェルを通さない
+	cmd := exec.CommandContext(ctx, c.cfg.Bin, c.Args(req.Prompt)...)
+	// 写真は作業ディレクトリに置いてある。Read はここから読む
+	cmd.Dir = req.WorkDir
+	// 標準入力を待たせない（待つと「no stdin data received」で数秒止まる）
+	cmd.Stdin = nil
+	cmd.Env = os.Environ()
+
+	var stdout, stderr bytes.Buffer
+	cmd.Stdout, cmd.Stderr = &stdout, &stderr
+
+	if err := cmd.Run(); err != nil {
+		// is_error の応答でも終了コードは 0 以外になりうる。出力があれば中身で判断する
+		if stdout.Len() > 0 {
+			return ParseResult(stdout.Bytes())
+		}
+
+		return Result{}, fmt.Errorf("claude が失敗した: %w: %.500s", err, stderr.String())
+	}
+
+	return ParseResult(stdout.Bytes())
+}

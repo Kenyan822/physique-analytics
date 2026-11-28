@@ -76,6 +76,39 @@ func (r *R2) WithHTTPClient(c *http.Client) *R2 {
 // transferURLExpiry は API 自身が送受信するときの署名の寿命。すぐ使うので短くてよい
 const transferURLExpiry = 5 * time.Minute
 
+// maxGetBytes は Get で読む上限。食事の写真は縮小済みなので十分に大きい
+const maxGetBytes = 32 << 20
+
+// Get は置いた画像を取る（推定のジョブが写真をエージェントに渡すため・ADR-0019）。
+func (r *R2) Get(ctx context.Context, key string) ([]byte, error) {
+	u, err := r.PresignGet(key, transferURLExpiry, time.Now())
+	if err != nil {
+		return nil, err
+	}
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, u, nil)
+	if err != nil {
+		return nil, fmt.Errorf("リクエストを作れない: %w", err)
+	}
+
+	res, err := r.client.Do(req)
+	if err != nil {
+		return nil, fmt.Errorf("写真を取れない: %w", err)
+	}
+	defer func() { _ = res.Body.Close() }()
+	if res.StatusCode/100 != 2 {
+		b, _ := io.ReadAll(io.LimitReader(res.Body, 512))
+
+		return nil, fmt.Errorf("写真を取れない: %d %s", res.StatusCode, b)
+	}
+
+	body, err := io.ReadAll(io.LimitReader(res.Body, maxGetBytes))
+	if err != nil {
+		return nil, fmt.Errorf("写真を読めない: %w", err)
+	}
+
+	return body, nil
+}
+
 // Put は API が受け取った画像を置く（食事の写真・ADR-0019）。
 //
 // 身体写真のように端末から直接上げさせず API を経由させるのは、食事の写真は縮小済みで

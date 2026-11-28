@@ -1,0 +1,48 @@
+# syntax=docker/dockerfile:1
+
+# 食事の推定ジョブ（ADR-0019）。Cloud Run Jobs で動く。
+#
+# API 本体（Dockerfile）と分けている。こちらは Claude Code（Node 不要のネイティブ版）を
+# 抱えるので、distroless/static に載らない（glibc が要る）。API のイメージを小さく
+# 保つために、ジョブ側だけ大きくする。
+
+# --- build ---------------------------------------------------------------
+FROM golang:1.27-alpine AS build
+
+WORKDIR /src
+
+COPY go.mod go.sum ./
+RUN --mount=type=cache,target=/go/pkg/mod go mod download
+
+COPY . .
+
+RUN --mount=type=cache,target=/go/pkg/mod \
+    --mount=type=cache,target=/root/.cache/go-build \
+    CGO_ENABLED=0 GOOS=linux go build -trimpath -ldflags="-s -w" -o /out/mealagent ./cmd/mealagent && \
+    CGO_ENABLED=0 GOOS=linux go build -trimpath -ldflags="-s -w" -o /out/physique-mcp ./cmd/mcp
+
+# --- runtime -------------------------------------------------------------
+FROM debian:bookworm-slim
+
+RUN apt-get update && \
+    apt-get install -y --no-install-recommends ca-certificates curl && \
+    rm -rf /var/lib/apt/lists/*
+
+RUN useradd --create-home --uid 10001 agent
+USER agent
+WORKDIR /home/agent
+
+# **版を固定する。** 出力の形（--output-format json）や引数が版で変わると、
+# ジョブが黙って失敗する。上げるときは e2e テスト（internal/mealagent/e2e_test.go）を通す
+ARG CLAUDE_CODE_VERSION=2.1.332
+RUN curl -fsSL https://claude.ai/install.sh | bash -s "${CLAUDE_CODE_VERSION}"
+
+COPY --from=build /out/mealagent /usr/local/bin/mealagent
+COPY --from=build /out/physique-mcp /usr/local/bin/physique-mcp
+
+ENV PATH="/home/agent/.local/bin:${PATH}" \
+    TZ=Asia/Tokyo \
+    # 自動更新しない。版は上の ARG で固定している
+    DISABLE_AUTOUPDATER=1
+
+ENTRYPOINT ["/usr/local/bin/mealagent"]
