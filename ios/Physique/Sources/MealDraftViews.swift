@@ -136,10 +136,12 @@ struct MealDraftComposeSheet: View {
                 .lineLimit(1...4)
                 .accessibilityIdentifier("draftNote")
         } header: {
-            Text("一言（任意）")
+            // 写真があれば任意、無ければこれだけで送る（#402）
+            Text("一言")
         } footer: {
             // 音声はキーボードのマイクで足りる（ADR-0019）。自前の録音は持たない
-            Text("オプションや量は写真に写らない。キーボードのマイクで話してもよい")
+            Text("写真なしでも、文章だけで送れる（例: 吉野家のチゲ鍋定食）。"
+                 + "オプションや量は写真に写らない。キーボードのマイクで話してもよい")
         }
     }
 
@@ -303,7 +305,8 @@ private struct MealDraftRow: View {
         }
         if draft.status == .failed { return draft.error ?? "推定できなかった" }
 
-        return "写真 \(draft.photos.count) 枚"
+        // 一言だけで送ったもの（#402）に「写真 0 枚」と出さない
+        return draft.photos.isEmpty ? "写真なし" : "写真 \(draft.photos.count) 枚"
     }
 
     private var totalKcal: Int? {

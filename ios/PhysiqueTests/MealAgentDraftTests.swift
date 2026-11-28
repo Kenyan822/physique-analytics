@@ -153,6 +153,19 @@ struct MealAgentDraftAPITests {
         #expect(part(body, name: "note")?.contains("ご飯大盛り") == true)
     }
 
+    @Test("**写真が 0 枚なら photos のパートを入れない**（#402）")
+    func omitsPhotosWhenNone() async throws {
+        let (client, t) = api([(proposed, 201)])
+
+        _ = try await client.createMealDraft(MealDraftUpload(
+            photos: [], takenAt: Date(), places: [], note: "吉野家のチゲ鍋定食"))
+
+        let body = String(decoding: try #require(t.requests.last?.httpBody), as: UTF8.self)
+        #expect(!body.contains(#"name="photos""#))
+        #expect(!body.contains("image/jpeg"))
+        #expect(body.contains(#"name="note""#))
+    }
+
     @Test("一言が空なら note を入れない")
     func omitsEmptyNote() async throws {
         let (client, t) = api([(proposed, 201)])
@@ -595,13 +608,40 @@ struct MealDraftComposerTests {
         #expect(c.remainingPhotos == 0)
     }
 
-    @Test("写真が無ければ送れない")
-    func needsPhoto() async {
+    @Test("写真も一言も無ければ送れない")
+    func needsPhotoOrNote() async {
         let (c, t) = composer(FakeLocation(), FakePlaceSearch())
 
         #expect(!c.canSubmit)
         #expect(await c.submit() == nil)
         #expect(t.requests.isEmpty)
+    }
+
+    @Test("**空白だけの一言では送れない。** サーバは 422 を返す")
+    func blankNoteIsNotEnough() async {
+        let (c, t) = composer(FakeLocation(), FakePlaceSearch())
+        c.note = "  \n　"
+
+        #expect(!c.canSubmit)
+        #expect(await c.submit() == nil)
+        #expect(t.requests.isEmpty)
+    }
+
+    /// #402。写真を撮り忘れても、文章だけで頼める
+    @Test("**写真が無くても、一言だけで送れる**")
+    func sendsNoteOnly() async throws {
+        let (c, t) = composer(FakeLocation(permission: .denied), FakePlaceSearch())
+        c.note = "吉野家のチゲ鍋定食"
+
+        #expect(c.canSubmit)
+        let sent = await c.submit()
+
+        #expect(sent != nil)
+        let body = String(decoding: try #require(t.requests.last?.httpBody), as: UTF8.self)
+        #expect(!body.contains(#"name="photos""#))
+        #expect(body.contains("吉野家のチゲ鍋定食"))
+        // 写真が無いので、食べた時刻は送った時刻
+        #expect(body.contains(#"name="takenAt""#))
     }
 
     @Test("**読めない写真があれば送らない。** 理由を出す")

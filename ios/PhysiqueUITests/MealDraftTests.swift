@@ -51,6 +51,31 @@ final class MealDraftTests: XCTestCase {
         )
     }
 
+    /// #402。**写真を足さずに、一言だけで送れること**
+    func test_写真なしで一言だけを送れる() {
+        let open = app.buttons["newMealDraft"]
+        XCTAssertTrue(open.waitForExistence(timeout: UITimeout.slow), "撮る口が出ること")
+        open.tap()
+
+        let send = app.buttons["sendMealDraft"]
+        XCTAssertTrue(send.waitForExistence(timeout: UITimeout.normal), "送るが出ること")
+        XCTAssertFalse(send.isEnabled, "写真も一言も無ければ押せないこと")
+
+        let note = app.textFields["draftNote"]
+        XCTAssertTrue(note.isHittable, "一言を打てる位置にあること")
+        note.tap()
+        note.typeText("吉野家のチゲ鍋定食")
+
+        XCTAssertTrue(send.isHittable, "キーボードが出ていても押せること")
+        XCTAssertTrue(send.isEnabled, "一言だけで押せること")
+        send.tap()
+
+        XCTAssertFalse(
+            app.buttons["sendMealDraft"].waitForExistence(timeout: 3),
+            "送ったら閉じること"
+        )
+    }
+
     /// 一覧から提案を開き、直して記録する。**数字を直している最中も「記録する」が押せること**
     func test_確認待ちの提案を直して記録できる() {
         openList()

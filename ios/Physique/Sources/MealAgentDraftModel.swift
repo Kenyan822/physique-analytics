@@ -43,7 +43,13 @@ final class MealDraftComposer {
     }
 
     var remainingPhotos: Int { max(0, Self.maxPhotos - photos.count) }
-    var canSubmit: Bool { !photos.isEmpty && !isSending }
+    /// **写真か一言のどちらかがあれば送れる**（#402）。撮り忘れても、文章だけで頼める。
+    /// 空白だけの一言はサーバが 422 で弾くので、押せないようにする
+    var canSubmit: Bool {
+        let hasNote = !note.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+
+        return (!photos.isEmpty || hasNote) && !isSending
+    }
 
     /// 店の候補を誘うか。**聞いていないときだけ。** 断られていれば出さない。
     /// 写真に撮った場所が入っていれば、今いる場所は要らないので誘わない
