@@ -233,7 +233,7 @@ struct MealAgentDraftAPITests {
 
 /// EXIF つきの画像を作る。**実物の写真を置かない**（ADR-0002）
 func photoWithEXIF(
-    dateTimeOriginal: String?, offset: String? = nil,
+    dateTimeOriginal: String?, offset: String? = nil, gps: Coordinate? = nil,
     type: UTType = .jpeg, width: Int = 64, height: Int = 48
 ) -> Data {
     let ctx = CGContext(
@@ -249,15 +249,54 @@ func photoWithEXIF(
     if let dateTimeOriginal { exif[kCGImagePropertyExifDateTimeOriginal] = dateTimeOriginal }
     if let offset { exif[kCGImagePropertyExifOffsetTimeOriginal] = offset }
 
+    var props: [CFString: Any] = [:]
+    if !exif.isEmpty { props[kCGImagePropertyExifDictionary] = exif }
+    // iPhone の写真と同じく、度は絶対値で持ち、南緯・西経は Ref で表す
+    if let gps {
+        props[kCGImagePropertyGPSDictionary] = [
+            kCGImagePropertyGPSLatitude: abs(gps.lat),
+            kCGImagePropertyGPSLatitudeRef: gps.lat < 0 ? "S" : "N",
+            kCGImagePropertyGPSLongitude: abs(gps.lng),
+            kCGImagePropertyGPSLongitudeRef: gps.lng < 0 ? "W" : "E",
+        ] as [CFString: Any]
+    }
+
     let out = NSMutableData()
     let dest = CGImageDestinationCreateWithData(out, type.identifier as CFString, 1, nil)!
-    CGImageDestinationAddImage(
-        dest, ctx.makeImage()!,
-        exif.isEmpty ? nil : [kCGImagePropertyExifDictionary: exif] as CFDictionary
-    )
+    CGImageDestinationAddImage(dest, ctx.makeImage()!, props.isEmpty ? nil : props as CFDictionary)
     CGImageDestinationFinalize(dest)
 
     return out as Data
+}
+
+@Suite("写真から撮った場所を取る")
+struct PhotoLocationTests {
+    @Test("**位置情報があれば読む**")
+    func readsGPS() throws {
+        let got = try #require(photoLocation(photoWithEXIF(dateTimeOriginal: nil, gps: Coordinate(lat: 35.5, lng: 139.25))))
+        #expect(abs(got.lat - 35.5) < 0.0001 && abs(got.lng - 139.25) < 0.0001)
+    }
+
+    @Test("**南緯・西経は負にする**")
+    func southWest() throws {
+        let got = try #require(photoLocation(photoWithEXIF(dateTimeOriginal: nil, gps: Coordinate(lat: -33.5, lng: -70.25))))
+        #expect(got.lat < 0 && got.lng < 0)
+    }
+
+    @Test("**無ければ nil**（アプリのカメラで撮った写真には入らない）")
+    func none() {
+        #expect(photoLocation(photoWithEXIF(dateTimeOriginal: "2026:11:28 12:30:00")) == nil)
+    }
+
+    @Test("**一番早く撮った写真の場所を使う**。位置の無い写真は飛ばす")
+    func earliestWithGPS() throws {
+        let later = photoWithEXIF(dateTimeOriginal: "2026:11:28 12:40:00", gps: Coordinate(lat: 1, lng: 1))
+        let earlier = photoWithEXIF(dateTimeOriginal: "2026:11:28 12:30:00", gps: Coordinate(lat: 2, lng: 2))
+        let noGPS = photoWithEXIF(dateTimeOriginal: "2026:11:28 12:00:00")
+
+        let got = try #require(mealLocation([later, noGPS, earlier]))
+        #expect(abs(got.lat - 2) < 0.0001)
+    }
 }
 
 @Suite("写真から食べた時刻を取る")
@@ -421,6 +460,43 @@ struct MealDraftComposerTests {
         let (client, t) = api([(proposed, 201)])
 
         return (MealDraftComposer(api: client, location: loc, search: search), t)
+    }
+
+    @Test("**写真に位置があれば、撮った場所の周りで引く。許可は聞かない**")
+    func searchesAroundPhoto() async {
+        let spot = Coordinate(lat: 34.7, lng: 135.5)
+        let loc = FakeLocation(permission: .notDetermined, at: here)
+        let search = FakePlaceSearch(shops)
+        let (c, _) = composer(loc, search)
+
+        c.add(photoWithEXIF(dateTimeOriginal: nil, gps: spot))
+        await c.lookUpPlaces()
+
+        // 足した時点でも自動で引くので、回数ではなく「どこで引いたか」を見る
+        #expect(!search.searchedAt.isEmpty)
+        #expect(search.searchedAt.allSatisfy { abs($0.lat - spot.lat) < 0.0001 })
+        #expect(loc.requestCount == 0)
+        #expect(c.places == ["定食屋A", "カフェB"])
+        #expect(c.placesFromPhoto)
+        // 撮った場所で引けるので、今いる場所の許可を誘わない
+        #expect(!c.canOfferPlaces)
+    }
+
+    @Test("**撮った場所から引いても、緯度経度は送らない**")
+    func photoSpotNotSent() async throws {
+        let (c, t) = composer(FakeLocation(permission: .notDetermined, at: here), FakePlaceSearch(shops))
+        c.add(photoWithEXIF(dateTimeOriginal: nil, gps: Coordinate(lat: 34.7123, lng: 135.5123)))
+        await c.lookUpPlaces()
+
+        _ = await c.submit()
+
+        #expect(!t.requests.isEmpty)
+        for req in t.requests {
+            let url = req.url?.absoluteString ?? ""
+            let body = String(decoding: req.httpBody ?? Data(), as: UTF8.self)
+            #expect(!url.contains("34.71") && !url.contains("135.51"))
+            #expect(!body.contains("34.71") && !body.contains("135.51"))
+        }
     }
 
     @Test("**許可があれば周辺の店を引く**")

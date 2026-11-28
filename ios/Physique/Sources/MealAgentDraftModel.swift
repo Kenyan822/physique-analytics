@@ -25,6 +25,8 @@ final class MealDraftComposer {
     var note = ""
     /// 送る店の候補（近い順・名前だけ）
     private(set) var places: [String] = []
+    /// 候補を写真の撮った場所から引いたか（画面の書き分けに使う）
+    private(set) var placesFromPhoto = false
     private(set) var lookingUpPlaces = false
     private(set) var isSending = false
     private(set) var errorMessage: String?
@@ -43,12 +45,19 @@ final class MealDraftComposer {
     var remainingPhotos: Int { max(0, Self.maxPhotos - photos.count) }
     var canSubmit: Bool { !photos.isEmpty && !isSending }
 
-    /// 店の候補を誘うか。**聞いていないときだけ。** 断られていれば出さない
-    var canOfferPlaces: Bool { location.permission == .notDetermined && places.isEmpty }
+    /// 店の候補を誘うか。**聞いていないときだけ。** 断られていれば出さない。
+    /// 写真に撮った場所が入っていれば、今いる場所は要らないので誘わない
+    var canOfferPlaces: Bool {
+        location.permission == .notDetermined && places.isEmpty && mealLocation(photos) == nil
+    }
 
     func add(_ photo: Data) {
         guard remainingPhotos > 0 else { return }
         photos.append(photo)
+        // **撮った場所が入った写真なら、その場で引く。** 許可は要らない（地図の検索だけ）
+        if photoLocation(photo) != nil {
+            Task { await lookUpPlaces() }
+        }
     }
 
     func removePhoto(at index: Int) {
@@ -60,7 +69,20 @@ final class MealDraftComposer {
     ///
     /// ここで権限を聞かないのは、撮った直後にダイアログで止めないため。
     /// 聞くのは `enablePlaces` を押したときだけ（MealModel の近い順と同じ方針）
+    ///
+    /// **写真に撮った場所があれば、そこで引く。** 後からライブラリの写真を送るとき、
+    /// 今いる場所は食べた店と関係ない。撮った場所なら許可も要らない
     func lookUpPlaces() async {
+        if let spot = mealLocation(photos) {
+            lookingUpPlaces = true
+            defer { lookingUpPlaces = false }
+
+            places = placeCandidates(await search.places(near: spot, radius: placeSearchRadius))
+            placesFromPhoto = true
+
+            return
+        }
+
         guard location.permission == .granted else { return }
 
         lookingUpPlaces = true
@@ -68,6 +90,7 @@ final class MealDraftComposer {
 
         guard let here = await location.current() else { return }
         places = placeCandidates(await search.places(near: here, radius: placeSearchRadius))
+        placesFromPhoto = false
     }
 
     /// 画面を開いたときに裏で引き始める。**送るまでに終わっていればよい**

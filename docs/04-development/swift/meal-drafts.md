@@ -224,3 +224,31 @@ cd ios && xcrun --sdk iphonesimulator swiftc -typecheck -swift-version 6 \
 
 ビルドの代わりにはならない（リンク・Info.plist・アセットは見ない）。UI テストは
 シミュレータが要るので、`xcodebuild -downloadPlatform iOS` で入れるまで回せない。
+
+## 店の候補は、写真を撮った場所から引く
+
+**状況**: 最初は「今いる場所」の周りで店を探していた。後からライブラリの写真を送ると、
+今いる場所（家など）の店が候補になってしまう。
+
+**判断**: 写真の EXIF に位置（GPS）があれば、**一番早く撮った写真の場所**の周りで引く。
+無ければ今いる場所で引く（アプリのカメラで撮った写真には位置が入らないが、その場で撮っているので正しい）。
+
+- GPS の度は**絶対値**で入っていて、南緯・西経は `GPSLatitudeRef` / `GPSLongitudeRef`（`S` / `W`）で表す。
+  Ref を見ないと南半球・西半球で符号が逆になる
+- 撮った場所で引くなら**位置情報の許可は要らない**（MapKit の検索は許可なしで使える）。許可を誘うボタンも出さない
+- 緯度経度は今までどおり送らない。撮った場所から引いた場合も、テストで固定した
+
+## Swift Testing の `#expect` は、`!` と `??` を混ぜた式を正しく評価しないことがある
+
+```swift
+#expect(!(req.url?.absoluteString ?? "").contains("34.71"))
+// Expectation failed: !(… → "http://api.test/v1/meal-drafts").contains("34.71") → <not evaluated>) → ()
+```
+
+URL に `34.71` は含まれていないのに落ちた。マクロが式を分解して値を表示する途中で、評価がおかしくなる。
+**値をいったん変数に入れてから確かめる。**
+
+```swift
+let url = req.url?.absoluteString ?? ""
+#expect(!url.contains("34.71"))
+```

@@ -174,10 +174,16 @@ struct MealDraftComposeSheet: View {
                     Text("近くの店を探している").foregroundStyle(.secondary)
                 }
             } else if !composer.places.isEmpty {
-                Text(composer.places.prefix(3).joined(separator: "、")
-                     + (composer.places.count > 3 ? " 他" : ""))
-                    .font(.subheadline)
-                    .accessibilityIdentifier("draftPlaces")
+                VStack(alignment: .leading, spacing: 2) {
+                    // どこを基準に引いたかを出す。後から送るときに「今いる場所」と取り違えない
+                    Text(composer.placesFromPhoto ? "写真を撮った場所の近く" : "今いる場所の近く")
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                    Text(composer.places.prefix(3).joined(separator: "、")
+                         + (composer.places.count > 3 ? " 他" : ""))
+                        .font(.subheadline)
+                        .accessibilityIdentifier("draftPlaces")
+                }
             } else if composer.canOfferPlaces {
                 Button {
                     Task { await composer.enablePlaces() }
