@@ -4,9 +4,9 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
-	"io"
 	"net/http"
 	"net/http/httptest"
+	"net/url"
 	"strings"
 	"testing"
 
@@ -16,37 +16,40 @@ import (
 	"github.com/Kenyan822/physique-analytics/api/internal/repository"
 )
 
-func TestNtfy_トピックに送る(t *testing.T) {
+func TestPushover_メッセージを送る(t *testing.T) {
 	t.Parallel()
 
-	var got map[string]any
-	ts := httptest.NewServer(http.HandlerFunc(func(_ http.ResponseWriter, r *http.Request) {
-		b, _ := io.ReadAll(r.Body)
-		_ = json.Unmarshal(b, &got)
+	var got url.Values
+	ts := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		_ = r.ParseForm()
+		got = r.PostForm
+		_, _ = w.Write([]byte(`{"status":1,"request":"x"}`))
 	}))
 	t.Cleanup(ts.Close)
 
-	n := mealagent.NewNtfy("secret-topic", ts.Client()).WithEndpoint(ts.URL)
+	n := mealagent.NewPushover("app-token", "user-key", ts.Client()).WithEndpoint(ts.URL)
 	if err := n.Notify(t.Context(), mealagent.Notice{Title: "食事の提案ができました", Message: "確認待ちを見る"}); err != nil {
 		t.Fatalf("Notify: %v", err)
 	}
-	// タイトルが日本語なので、ヘッダではなく JSON で送る（ヘッダは ASCII しか通らない）
-	if got["topic"] != "secret-topic" || got["title"] != "食事の提案ができました" {
+	if got.Get("token") != "app-token" || got.Get("user") != "user-key" || got.Get("title") != "食事の提案ができました" {
 		t.Errorf("送った中身 = %v", got)
 	}
 }
 
-func TestNtfy_失敗の応答はエラーにする(t *testing.T) {
+func TestPushover_失敗の応答はエラーにする(t *testing.T) {
 	t.Parallel()
 
+	// Pushover は失敗を 4xx と status:0 で返す。中身にキーが含まれうるので、エラー文に本文を丸ごと載せない
 	ts := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
-		w.WriteHeader(http.StatusTooManyRequests)
+		w.WriteHeader(http.StatusBadRequest)
+		_, _ = w.Write([]byte(`{"user":"invalid","errors":["user identifier is invalid"],"status":0}`))
 	}))
 	t.Cleanup(ts.Close)
 
-	n := mealagent.NewNtfy("t", ts.Client()).WithEndpoint(ts.URL)
-	if err := n.Notify(t.Context(), mealagent.Notice{Title: "x"}); err == nil {
-		t.Error("429 なのにエラーにならない")
+	n := mealagent.NewPushover("t", "u", ts.Client()).WithEndpoint(ts.URL)
+	err := n.Notify(t.Context(), mealagent.Notice{Title: "x"})
+	if err == nil || !strings.Contains(err.Error(), "user identifier is invalid") {
+		t.Errorf("err = %v, want 理由つきのエラー", err)
 	}
 }
 

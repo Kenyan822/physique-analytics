@@ -84,9 +84,9 @@ func run() error {
 	})
 
 	runner := mealagent.NewRunner(repository.NewMealDraft(pool.DB()), r2, agent, work)
-	// 通知は任意。トピックが無ければ知らせない（アプリを開けば確認待ちに出る）
-	if topic := os.Getenv("NTFY_TOPIC"); topic != "" {
-		runner = runner.WithNotifier(mealagent.NewNtfy(topic, &http.Client{Timeout: 10 * time.Second}))
+	// 通知は任意。キーが無ければ知らせない（アプリを開けば確認待ちに出る）
+	if token, user := os.Getenv("PUSHOVER_TOKEN"), os.Getenv("PUSHOVER_USER"); token != "" && user != "" {
+		runner = runner.WithNotifier(mealagent.NewPushover(token, user, &http.Client{Timeout: 10 * time.Second}))
 	}
 
 	n, err := runner.Drain(ctx)

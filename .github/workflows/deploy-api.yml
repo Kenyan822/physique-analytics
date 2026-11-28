@@ -267,5 +267,5 @@ jobs:
             --service-account='physique-meal-agent@${{ secrets.GCP_PROJECT_ID }}.iam.gserviceaccount.com' \
             --tasks=1 --max-retries=0 --task-timeout=30m \
             --memory=1Gi --cpu=1 \
-            --set-secrets='DATABASE_URL=supabase-pooler-url:latest,R2_ACCESS_KEY_ID=r2-access-key-id:latest,R2_SECRET_ACCESS_KEY=r2-secret-access-key:latest,CLAUDE_CODE_OAUTH_TOKEN=claude-code-oauth-token:latest,NTFY_TOPIC=ntfy-topic:latest' \
+            --set-secrets='DATABASE_URL=supabase-pooler-url:latest,R2_ACCESS_KEY_ID=r2-access-key-id:latest,R2_SECRET_ACCESS_KEY=r2-secret-access-key:latest,CLAUDE_CODE_OAUTH_TOKEN=claude-code-oauth-token:latest,PUSHOVER_TOKEN=pushover-token:latest,PUSHOVER_USER=pushover-user:latest' \
             --set-env-vars='TZ=Asia/Tokyo,R2_ACCOUNT_ID=${{ secrets.R2_ACCOUNT_ID }},R2_BUCKET=${{ secrets.R2_BUCKET }}'
