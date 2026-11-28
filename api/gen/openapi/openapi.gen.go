@@ -1045,6 +1045,11 @@ type MealProposal struct {
 	// Place 特定した店
 	Place *string `json:"place,omitempty"`
 
+	// Questions エージェントからの質問（サイズ・カスタマイズなど、値が大きく変わるのに決められなかったこと）。
+	// **提案は標準の内容で出ている**ので、答えなくても記録できる。答えは
+	// `POST /v1/meal-drafts/{draftId}/messages` で送ると推定し直す
+	Questions *[]MealProposalQuestion `json:"questions,omitempty"`
+
 	// Sources 参照した成分表の URL
 	Sources *[]string `json:"sources,omitempty"`
 
@@ -1064,6 +1069,17 @@ type MealProposalPhoto struct {
 
 	// Role エージェントが付けた写真の役割
 	Role MealDraftPhotoRole `json:"role"`
+}
+
+// MealProposalQuestion defines model for MealProposalQuestion.
+type MealProposalQuestion struct {
+	// Choices 選択肢。公式のメニューの名前をそのまま使う
+	//
+	// Examples: ["通常のミルク","オーツミルク","アーモンドミルク","無脂肪乳"]
+	Choices *[]string `json:"choices,omitempty"`
+
+	// Text Examples: ミルクを変えましたか？
+	Text string `json:"text"`
 }
 
 // MealSet defines model for MealSet.

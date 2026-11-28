@@ -86,7 +86,7 @@ func TestNewMealAgent_記録とSQLの道具を持たない(t *testing.T) {
 	if names["log_meal"] || names["query"] {
 		t.Errorf("道具 = %v, want log_meal と query を持たない", names)
 	}
-	for _, want := range []string{"search_meals_at_place", "get_chain_menu", "save_chain_menu"} {
+	for _, want := range []string{"search_meals_at_place", "get_chain_menu", "save_chain_menu", "fetch_raw"} {
 		if !names[want] {
 			t.Errorf("%s が無い", want)
 		}

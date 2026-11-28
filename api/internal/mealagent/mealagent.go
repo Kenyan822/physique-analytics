@@ -74,6 +74,9 @@ const SystemPrompt = `あなたは食事記録の下書きを作るアシスタ�
 - **name と place に「(推定)」などの注記を付けない。** name は公式の表のメニュー名をそのまま使う。
   推定かどうかは confidence と summary で表す。
 - summary には、どの表のどの行を使ったか、何を差し引いたかを短く書く（日本語）。
+- **値が大きく変わるのに決められないこと（サイズ・ミルクの種類・シロップ・ご飯の量など）は questions で聞く。**
+  ただし提案は標準の内容で必ず出す。聞き方は official-nutrition-table スキルの「聞き方」に従う。
+  利用者が答えたら（新しい修正として届く）、その内容で作り直し、答えの出た質問は外す。
 - 出力は指定された JSON スキーマに従う。`
 
 // ProposalSchema は出力の型（openapi.yaml の MealProposal と同じ形）。
@@ -115,7 +118,20 @@ const ProposalSchema = `{
     },
     "summary": { "type": "string" },
     "sources": { "type": "array", "items": { "type": "string" } },
-    "confidence": { "type": "string", "enum": ["high", "medium", "low"] }
+    "confidence": { "type": "string", "enum": ["high", "medium", "low"] },
+    "questions": {
+      "type": "array",
+      "description": "値が大きく変わるのに決められなかったこと（サイズ・カスタマイズなど）。3 つまで。無ければ空",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["text"],
+        "properties": {
+          "text": { "type": "string" },
+          "choices": { "type": "array", "items": { "type": "string" } }
+        }
+      }
+    }
   }
 }`
 

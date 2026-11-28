@@ -1948,6 +1948,20 @@ export interface components {
             /** @description 読み取った内容 */
             reading: string;
         };
+        MealProposalQuestion: {
+            /** @example ミルクを変えましたか？ */
+            text: string;
+            /**
+             * @description 選択肢。公式のメニューの名前をそのまま使う
+             * @example [
+             *       "通常のミルク",
+             *       "オーツミルク",
+             *       "アーモンドミルク",
+             *       "無脂肪乳"
+             *     ]
+             */
+            choices?: string[];
+        };
         /** @description エージェントの提案。**記録されていない** */
         MealProposal: {
             /** @description 特定した店 */
@@ -1961,6 +1975,12 @@ export interface components {
             sources?: string[];
             /** @enum {string} */
             confidence?: "high" | "medium" | "low";
+            /**
+             * @description エージェントからの質問（サイズ・カスタマイズなど、値が大きく変わるのに決められなかったこと）。
+             *     **提案は標準の内容で出ている**ので、答えなくても記録できる。答えは
+             *     `POST /v1/meal-drafts/{draftId}/messages` で送ると推定し直す
+             */
+            questions?: components["schemas"]["MealProposalQuestion"][];
         };
         MealDraftPhoto: {
             position: number;

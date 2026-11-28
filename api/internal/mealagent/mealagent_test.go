@@ -245,3 +245,23 @@ func TestClaudeArgs_道具を絞る(t *testing.T) {
 		}
 	}
 }
+
+func TestParseResult_質問を受け取る(t *testing.T) {
+	t.Parallel()
+
+	out := `{"is_error":false,"session_id":"s","structured_output":{"items":[{"name":"スターバックス ラテ","qty":"トール","kcal":223}],
+		"photos":[],"summary":"標準で計算","confidence":"medium",
+		"questions":[{"text":"ミルクを変えましたか？","choices":["通常のミルク","オーツミルク"]}]}}`
+
+	got, err := mealagent.ParseResult([]byte(out))
+	if err != nil {
+		t.Fatalf("ParseResult: %v", err)
+	}
+	var p openapi.MealProposal
+	if err := json.Unmarshal(got.Proposal, &p); err != nil {
+		t.Fatal(err)
+	}
+	if p.Questions == nil || len(*p.Questions) != 1 || (*(*p.Questions)[0].Choices)[1] != "オーツミルク" {
+		t.Errorf("Questions = %+v", p.Questions)
+	}
+}

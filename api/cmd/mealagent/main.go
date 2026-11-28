@@ -79,6 +79,8 @@ func run() error {
 		Bin:       envOr("MEAL_AGENT_CLAUDE_BIN", "claude"),
 		MCPConfig: mcpConfig,
 		Model:     envOr("MEAL_AGENT_MODEL", "sonnet"),
+		// 安全装置に誤って止められたときのやり直し先
+		FallbackModel: envOr("MEAL_AGENT_FALLBACK_MODEL", "opus"),
 	})
 
 	runner := mealagent.NewRunner(repository.NewMealDraft(pool.DB()), r2, agent, work)
