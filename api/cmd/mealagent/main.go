@@ -12,10 +12,12 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"net/http"
 	"os"
 	"os/signal"
 	"path/filepath"
 	"syscall"
+	"time"
 
 	"github.com/Kenyan822/physique-analytics/api/internal/blobstore"
 	"github.com/Kenyan822/physique-analytics/api/internal/config"
@@ -77,9 +79,17 @@ func run() error {
 		Bin:       envOr("MEAL_AGENT_CLAUDE_BIN", "claude"),
 		MCPConfig: mcpConfig,
 		Model:     envOr("MEAL_AGENT_MODEL", "sonnet"),
+		// 安全装置に誤って止められたときのやり直し先
+		FallbackModel: envOr("MEAL_AGENT_FALLBACK_MODEL", "opus"),
 	})
 
-	n, err := mealagent.NewRunner(repository.NewMealDraft(pool.DB()), r2, agent, work).Drain(ctx)
+	runner := mealagent.NewRunner(repository.NewMealDraft(pool.DB()), r2, agent, work)
+	// 通知は任意。キーが無ければ知らせない（アプリを開けば確認待ちに出る）
+	if token, user := os.Getenv("PUSHOVER_TOKEN"), os.Getenv("PUSHOVER_USER"); token != "" && user != "" {
+		runner = runner.WithNotifier(mealagent.NewPushover(token, user, &http.Client{Timeout: 10 * time.Second}))
+	}
+
+	n, err := runner.Drain(ctx)
 	slog.Info("推定のジョブが終わった", slog.Int("処理した件数", n))
 
 	return err

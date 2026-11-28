@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 	"time"
@@ -159,11 +160,16 @@ type fakePhotos struct{}
 func (fakePhotos) Get(_ context.Context, key string) ([]byte, error) { return []byte(key), nil }
 
 type fakeAgent struct {
-	fail     bool
-	gotFiles [][]string
+	fail      bool
+	gotFiles  [][]string
+	gotSkills []bool
 }
 
 func (a *fakeAgent) Run(_ context.Context, req mealagent.Request) (mealagent.Result, error) {
+	// 公式の表を探す手順（スキル）が、作業ディレクトリに置かれているか
+	_, err := os.Stat(filepath.Join(req.WorkDir, ".claude", "skills", "official-nutrition-table", "SKILL.md"))
+	a.gotSkills = append(a.gotSkills, err == nil)
+
 	// 写真が実際に置かれているかを、エージェントに渡る時点で確かめる
 	var files []string
 	for _, p := range req.PhotoPaths {
@@ -199,6 +205,12 @@ func TestDrain_推定待ちを全部片付ける(t *testing.T) {
 	if len(agent.gotFiles) != 2 || agent.gotFiles[0][1] != "meals/b.png" {
 		t.Errorf("渡した写真 = %v, want R2 から取った中身を番号順に", agent.gotFiles)
 	}
+	// **公式の表を探す手順を、毎回エージェントに渡す**（#391）
+	for i, ok := range agent.gotSkills {
+		if !ok {
+			t.Errorf("%d 件目: スキルが作業ディレクトリに無い", i+1)
+		}
+	}
 }
 
 func TestDrain_推定の失敗を残して次へ進む(t *testing.T) {
@@ -223,12 +235,46 @@ func TestClaudeArgs_道具を絞る(t *testing.T) {
 	args := strings.Join(mealagent.NewClaudeCLI(mealagent.ClaudeConfig{MCPConfig: "/etc/mcp.json"}).Args("p"), " ")
 
 	// Bash・Edit・Write を持たせない。Web から読んだ内容に指示が埋め込まれていても実行できない
-	if !strings.Contains(args, "--tools Read,WebSearch,WebFetch ") {
+	// Skill は公式の表を探す手順を読むため（#391）
+	if !strings.Contains(args, "--tools Read,WebSearch,WebFetch,Skill ") {
 		t.Errorf("組み込みの道具が絞られていない: %s", args)
 	}
 	for _, want := range []string{"--strict-mcp-config", "--mcp-config /etc/mcp.json", "--permission-mode dontAsk"} {
 		if !strings.Contains(args, want) {
 			t.Errorf("%q が無い", want)
 		}
+	}
+}
+
+func TestParseResult_質問を受け取る(t *testing.T) {
+	t.Parallel()
+
+	out := `{"is_error":false,"session_id":"s","structured_output":{"items":[{"name":"スターバックス ラテ","qty":"トール","kcal":223}],
+		"photos":[],"summary":"標準で計算","confidence":"medium",
+		"questions":[{"text":"ミルクを変えましたか？","choices":["通常のミルク","オーツミルク"]}]}}`
+
+	got, err := mealagent.ParseResult([]byte(out))
+	if err != nil {
+		t.Fatalf("ParseResult: %v", err)
+	}
+	var p openapi.MealProposal
+	if err := json.Unmarshal(got.Proposal, &p); err != nil {
+		t.Fatal(err)
+	}
+	if p.Questions == nil || len(*p.Questions) != 1 || (*(*p.Questions)[0].Choices)[1] != "オーツミルク" {
+		t.Errorf("Questions = %+v", p.Questions)
+	}
+}
+
+func TestBuildPrompt_写真が無ければ一言から推定すると伝える(t *testing.T) {
+	t.Parallel()
+
+	j := job("吉野家のチゲ鍋定食食った")
+	j.Draft.Draft.Photos, j.Draft.PhotoKeys = nil, nil
+
+	got := mealagent.BuildPrompt(j, nil)
+
+	if !strings.Contains(got, "写真なし") || !strings.Contains(got, "吉野家のチゲ鍋定食食った") {
+		t.Errorf("プロンプト:\n%s", got)
 	}
 }

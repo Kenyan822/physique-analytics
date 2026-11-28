@@ -10,14 +10,17 @@ import (
 	"time"
 )
 
-// agentTools はエージェントが使える道具。**組み込みは読むことと Web だけ。**
+// agentTools はエージェントが使える道具。**組み込みは読むこと・Web・手順書だけ。**
 // Bash・Edit・Write は渡さない（--tools で存在自体を消す）。
 var (
-	builtinTools = []string{"Read", "WebSearch", "WebFetch"}
+	// Skill は公式の成分表を探す手順（作業ディレクトリに置いたもの）を読むため
+	builtinTools = []string{"Read", "WebSearch", "WebFetch", "Skill"}
 	mcpTools     = []string{
 		"mcp__physique__search_meals_at_place",
 		"mcp__physique__get_chain_menu",
 		"mcp__physique__save_chain_menu",
+		// 値を JavaScript で表示しているサイトの、裏の JSON を読むため（#395）
+		"mcp__physique__fetch_raw",
 	}
 )
 
@@ -28,8 +31,11 @@ type ClaudeConfig struct {
 	// MCPConfig はエージェント用 MCP（physique-mcp -agent）を指す設定ファイル
 	MCPConfig string
 	// Model は使うモデル。空なら Claude Code の既定
-	Model   string
-	Timeout time.Duration
+	Model string
+	// FallbackModel は、安全装置に止められたときにやり直すモデル。空ならやり直さない。
+	// 普通の食事の質問でも誤って止められることがある（2026-11-28 の検証で 28 件中 1 件）
+	FallbackModel string
+	Timeout       time.Duration
 }
 
 // ClaudeCLI は `claude -p` でエージェントを動かす。
@@ -54,6 +60,10 @@ func NewClaudeCLI(cfg ClaudeConfig) *ClaudeCLI {
 
 // Args は claude に渡す引数。テストと手元での再現のために公開している。
 func (c *ClaudeCLI) Args(prompt string) []string {
+	return c.argsFor(prompt, c.cfg.Model)
+}
+
+func (c *ClaudeCLI) argsFor(prompt, model string) []string {
 	args := []string{
 		"-p", prompt,
 		"--output-format", "json",
@@ -68,20 +78,34 @@ func (c *ClaudeCLI) Args(prompt string) []string {
 		// 作業ディレクトリの設定ファイルだけを読む。手元の ~/.claude の設定や CLAUDE.md を混ぜない
 		"--setting-sources", "project",
 	}
-	if c.cfg.Model != "" {
-		args = append(args, "--model", c.cfg.Model)
+	if model != "" {
+		args = append(args, "--model", model)
 	}
 
 	return args
 }
 
-// Run は1回推定する。
+// Run は1回推定する。**安全装置に止められたら、FallbackModel で1回だけやり直す。**
 func (c *ClaudeCLI) Run(ctx context.Context, req Request) (Result, error) {
+	res, err := c.runWith(ctx, req, c.cfg.Model)
+	if err != nil && c.cfg.FallbackModel != "" && isSafeguardRefusal(err) {
+		return c.runWith(ctx, req, c.cfg.FallbackModel)
+	}
+
+	return res, err
+}
+
+// isSafeguardRefusal は安全装置に止められた失敗か。Claude Code のエラー文で見分ける
+func isSafeguardRefusal(err error) bool {
+	return strings.Contains(err.Error(), "safeguards")
+}
+
+func (c *ClaudeCLI) runWith(ctx context.Context, req Request, model string) (Result, error) {
 	ctx, cancel := context.WithTimeout(ctx, c.cfg.Timeout)
 	defer cancel()
 
 	//nolint:gosec // G204: Bin は設定（環境変数）から、引数はこのパッケージで組み立てる。シェルを通さない
-	cmd := exec.CommandContext(ctx, c.cfg.Bin, c.Args(req.Prompt)...)
+	cmd := exec.CommandContext(ctx, c.cfg.Bin, c.argsFor(req.Prompt, model)...)
 	// 写真は作業ディレクトリに置いてある。Read はここから読む
 	cmd.Dir = req.WorkDir
 	// 標準入力を待たせない（待つと「no stdin data received」で数秒止まる）

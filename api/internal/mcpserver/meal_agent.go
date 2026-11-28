@@ -67,6 +67,19 @@ func NewMealAgent(d AgentDeps) *mcp.Server {
 		return nil, out, err
 	})
 
+	httpClient := guardedClient()
+	mcp.AddTool(s, &mcp.Tool{
+		Name:        "fetch_raw",
+		Annotations: &mcp.ToolAnnotations{ReadOnlyHint: true, OpenWorldHint: ptr(true)},
+		Description: "URL を開き、中身を要約せずにそのまま返す。WebFetch で値が読めないページ（値を JavaScript で表示している）で、" +
+			"ページの中の <script src>・スクリプトの中の API や JSON の URL・JSON の中の値を探すのに使う。" +
+			"find に語を渡すと、本文の代わりに各語の前後だけを返す（大きな JSON から1行だけ取れる）。PDF は読めない。",
+	}, func(ctx context.Context, _ *mcp.CallToolRequest, in fetchRawIn) (*mcp.CallToolResult, fetchRawOut, error) {
+		out, err := fetchRaw(ctx, httpClient, in)
+
+		return nil, out, err
+	})
+
 	return s
 }
 

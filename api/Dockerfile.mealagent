@@ -25,7 +25,9 @@ RUN --mount=type=cache,target=/go/pkg/mod \
 FROM debian:bookworm-slim
 
 RUN apt-get update && \
-    apt-get install -y --no-install-recommends ca-certificates curl && \
+    # poppler-utils: Claude Code の Read は PDF のページを pdftoppm で画像にして読む。
+    # 無いと公式の成分表（PDF が多い）を読めず、推定に逃げる（#397）
+    apt-get install -y --no-install-recommends ca-certificates curl poppler-utils && \
     rm -rf /var/lib/apt/lists/*
 
 RUN useradd --create-home --uid 10001 agent

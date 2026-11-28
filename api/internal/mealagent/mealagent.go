@@ -9,6 +9,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"log/slog"
 	"os"
 	"path/filepath"
 	"strings"
@@ -56,14 +57,11 @@ const SystemPrompt = `あなたは食事記録の下書きを作るアシスタ�
 - 写真をすべて Read で見て、それぞれの役割を決める:
   dish（料理）/ leftover（食後・残り）/ receipt（レシート・注文票）/ label（栄養成分表示）/
   menu（メニュー表）/ other
-- 店を決める。手がかりは店の候補（端末の位置から近い順）・レシート・器や包装のロゴ。
+- 店を決める。手がかりは店の候補（写真を撮った場所か、端末の位置から近い順）・レシート・器や包装のロゴ。
   候補はあくまで近くにある店で、食べた店とは限らない。
 - search_meals_at_place でその店の過去の記録を見る。いつも頼むものの手がかりになる。
-- get_chain_menu で保存済みの成分表を見る。次のときは公式サイトから取り直す:
-  - 写真と一致する行が無い（新商品の可能性）
-  - ageDays が 30 を超えている（改定の可能性）
-  - 保存されていない
-  取り直したら save_chain_menu で保存する。**公式の表から読んだ値だけを保存する。**
+- **店とメニューの見当がついたら、official-nutrition-table スキルの手順で公式の栄養成分表を探して読む。**
+  公式の表は必ずどこかにある。URL を推測せず、見つかるまで探し切る。
 - 成分表の注記（「みそ汁を含む」など）を読み、二重に数えない。
 - 栄養成分表示（label）が写っていれば、その値を最優先で使う。1食分に換算する。
 - 公式の表が無い（個人店・自炊）ときは写真から推定し、confidence を low か medium にする。
@@ -73,7 +71,12 @@ const SystemPrompt = `あなたは食事記録の下書きを作るアシスタ�
 - 分からないことは推測で埋めず、summary に書く。
 - items は記録する単位で分ける（牛めしとサラダは別の行）。オプションは options に書き、
   値はオプションを反映した後のものにする。
+- **name と place に「(推定)」などの注記を付けない。** name は公式の表のメニュー名をそのまま使う。
+  推定かどうかは confidence と summary で表す。
 - summary には、どの表のどの行を使ったか、何を差し引いたかを短く書く（日本語）。
+- **値が大きく変わるのに決められないこと（サイズ・ミルクの種類・シロップ・ご飯の量など）は questions で聞く。**
+  ただし提案は標準の内容で必ず出す。聞き方は official-nutrition-table スキルの「聞き方」に従う。
+  利用者が答えたら（新しい修正として届く）、その内容で作り直し、答えの出た質問は外す。
 - 出力は指定された JSON スキーマに従う。`
 
 // ProposalSchema は出力の型（openapi.yaml の MealProposal と同じ形）。
@@ -115,7 +118,20 @@ const ProposalSchema = `{
     },
     "summary": { "type": "string" },
     "sources": { "type": "array", "items": { "type": "string" } },
-    "confidence": { "type": "string", "enum": ["high", "medium", "low"] }
+    "confidence": { "type": "string", "enum": ["high", "medium", "low"] },
+    "questions": {
+      "type": "array",
+      "description": "値が大きく変わるのに決められなかったこと（サイズ・カスタマイズなど）。3 つまで。無ければ空",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["text"],
+        "properties": {
+          "text": { "type": "string" },
+          "choices": { "type": "array", "items": { "type": "string" } }
+        }
+      }
+    }
   }
 }`
 
@@ -143,6 +159,10 @@ func BuildPrompt(job *repository.AgentJob, photoPaths []string) string {
 	}
 
 	b.WriteString("\n# 写真\n")
+	if len(photoPaths) == 0 {
+		// 文章だけで送られた（#402）。店とメニューは一言から決める
+		b.WriteString("なし（写真なし。一言から店とメニューを決めて推定する）\n")
+	}
 	for i, p := range photoPaths {
 		fmt.Fprintf(&b, "- 写真%d: %s\n", i, p)
 	}
@@ -238,6 +258,26 @@ type Runner struct {
 	photos  PhotoSource
 	agent   Agent
 	workDir string
+	// notifier は nil でよい（知らせない）
+	notifier Notifier
+}
+
+// WithNotifier は推定が終わったことを知らせる先を差す。
+func (r *Runner) WithNotifier(n Notifier) *Runner {
+	r.notifier = n
+
+	return r
+}
+
+// notify は知らせる。**失敗しても推定は失敗にしない。** 下書きは残っていて、
+// アプリを開けば確認待ちに出る。
+func (r *Runner) notify(ctx context.Context, n Notice) {
+	if r.notifier == nil {
+		return
+	}
+	if err := r.notifier.Notify(ctx, n); err != nil {
+		slog.WarnContext(ctx, "通知を送れない", slog.Any("error", err))
+	}
 }
 
 // NewRunner は Runner を作る。workDir の下に下書きごとの作業ディレクトリを作る。
@@ -266,12 +306,20 @@ func (r *Runner) Drain(ctx context.Context) (int, error) {
 			if ferr := r.store.Fail(ctx, job, err.Error()); ferr != nil {
 				return n, errors.Join(err, ferr)
 			}
+			r.notify(ctx, Notice{
+				Title:   "食事の推定に失敗しました",
+				Message: "アプリの「確認待ち」から、直すか手で入力してください",
+			})
 
 			continue
 		}
 		if err := r.store.Finish(ctx, job, res.Proposal, res.SessionID); err != nil {
 			return n, err
 		}
+		r.notify(ctx, Notice{
+			Title:   "食事の提案ができました",
+			Message: "アプリの「確認待ち」で確かめてください",
+		})
 	}
 
 	return n, nil
@@ -283,6 +331,11 @@ func (r *Runner) handle(ctx context.Context, job *repository.AgentJob) (Result, 
 		return Result{}, fmt.Errorf("作業ディレクトリを作れない: %w", err)
 	}
 	defer func() { _ = os.RemoveAll(dir) }()
+
+	// 公式の成分表を探す手順（#391）。推定の前に読ませる
+	if err := placeSkills(dir); err != nil {
+		return Result{}, err
+	}
 
 	photos := job.Draft.Draft.Photos
 	paths := make([]string, len(photos))

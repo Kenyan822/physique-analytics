@@ -93,11 +93,8 @@ func (s *Server) ListMealDrafts(ctx context.Context, _ openapi.ListMealDraftsReq
 
 // CreateMealDraft は写真と一言から下書きを作り、推定を始める。
 func (s *Server) CreateMealDraft(ctx context.Context, req openapi.CreateMealDraftRequestObject) (openapi.CreateMealDraftResponseObject, error) {
-	if s.mealDrafts == nil || s.uploader == nil || s.blobs == nil || !s.blobs.Enabled() {
-		return openapi.CreateMealDraft503ApplicationProblemPlusJSONResponse{
-			ServiceUnavailableApplicationProblemPlusJSONResponse: openapi.ServiceUnavailableApplicationProblemPlusJSONResponse(
-				problem(503, "写真の置き場が未設定", "R2 を設定すると使える。手で入力することもできる")),
-		}, nil
+	if s.mealDrafts == nil {
+		return draftUnavailable(), nil
 	}
 	if req.Body == nil {
 		return draftFailed("photos", "リクエストボディが無い"), nil
@@ -106,6 +103,10 @@ func (s *Server) CreateMealDraft(ctx context.Context, req openapi.CreateMealDraf
 	form, err := readDraftForm(req.Body)
 	if err != nil {
 		return draftFailed(form.field, err.Error()), nil
+	}
+	// 写真を置くときだけ置き場が要る。一言だけの下書きは置き場が無くても作れる（#402）
+	if len(form.photos) > 0 && (s.uploader == nil || s.blobs == nil || !s.blobs.Enabled()) {
+		return draftUnavailable(), nil
 	}
 
 	eaten := timeutil.Now()
@@ -344,10 +345,12 @@ func readDraftForm(r *multipart.Reader) (draftFormData, error) {
 	}
 
 	switch {
-	case len(f.photos) == 0:
+	// **写真か一言のどちらかがあればよい。** 「吉野家のチゲ鍋定食食った」のように、
+	// 写真なしで文章から推定できる（#402）
+	case len(f.photos) == 0 && f.note == "":
 		f.field = "photos"
 
-		return f, errors.New("写真が無い")
+		return f, errors.New("写真か一言のどちらかが要る")
 	case len(f.photos) > maxDraftPhotos:
 		f.field = "photos"
 
@@ -468,6 +471,13 @@ func extensionOf(mimeType string) string {
 
 func draftNotFound() openapi.NotFoundApplicationProblemPlusJSONResponse {
 	return openapi.NotFoundApplicationProblemPlusJSONResponse(problem(404, "下書きが見つからない", ""))
+}
+
+func draftUnavailable() openapi.CreateMealDraft503ApplicationProblemPlusJSONResponse {
+	return openapi.CreateMealDraft503ApplicationProblemPlusJSONResponse{
+		ServiceUnavailableApplicationProblemPlusJSONResponse: openapi.ServiceUnavailableApplicationProblemPlusJSONResponse(
+			problem(503, "写真の置き場が未設定", "R2 を設定すると使える。一言だけなら送れる。手で入力することもできる")),
+	}
 }
 
 func draftFailed(field, message string) openapi.CreateMealDraft422ApplicationProblemPlusJSONResponse {

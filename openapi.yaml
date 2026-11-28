@@ -851,11 +851,13 @@ paths:
           multipart/form-data:
             schema:
               type: object
-              required: [photos]
+              description: |
+                **写真か一言（note）のどちらかが要る。** 写真なしで「吉野家のチゲ鍋定食食った」のように
+                文章だけから推定できる（#402）。写真が無いときは、食べた時刻は送った時刻になる
               properties:
                 photos:
                   type: array
-                  minItems: 1
+                  minItems: 0
                   maxItems: 8
                   items: { type: string, format: binary }
                   description: jpeg / png / webp / gif（エージェントが読める形式）。送った順が写真の番号になる
@@ -3018,6 +3020,17 @@ components:
         role: { $ref: "#/components/schemas/MealDraftPhotoRole" }
         reading: { type: string, description: 読み取った内容 }
 
+    MealProposalQuestion:
+      type: object
+      required: [text]
+      properties:
+        text: { type: string, examples: [ミルクを変えましたか？] }
+        choices:
+          type: array
+          items: { type: string }
+          description: 選択肢。公式のメニューの名前をそのまま使う
+          examples: [[通常のミルク, オーツミルク, アーモンドミルク, 無脂肪乳]]
+
     MealProposal:
       type: object
       required: [items, photos, summary]
@@ -3042,6 +3055,13 @@ components:
           type: string
           enum: [high, medium, low]
           x-enum-varnames: [ConfidenceHigh, ConfidenceMedium, ConfidenceLow]
+        questions:
+          type: array
+          description: |
+            エージェントからの質問（サイズ・カスタマイズなど、値が大きく変わるのに決められなかったこと）。
+            **提案は標準の内容で出ている**ので、答えなくても記録できる。答えは
+            `POST /v1/meal-drafts/{draftId}/messages` で送ると推定し直す
+          items: { $ref: "#/components/schemas/MealProposalQuestion" }
 
     MealDraftPhoto:
       type: object
