@@ -3,7 +3,7 @@ import Foundation
 /// 緯度経度（要件 N-08）。
 ///
 /// **サーバには送らない。** 端末内で並べ替えに使うだけ
-/// （[docs/01-要件定義.md §4-C](../../../docs/01-要件定義.md)）。
+/// （[docs/02-requirements/01-overview.md §4-C](../../../docs/02-requirements/01-overview.md)）。
 struct Coordinate: Hashable, Sendable {
     let lat: Double
     let lng: Double

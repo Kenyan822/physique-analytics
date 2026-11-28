@@ -1,7 +1,7 @@
 // Package repository は DB アクセスをまとめる。
 //
 // sqlc をまだ入れていないのは、今のところクエリが少なく、生成物を読む手間が
-// 直接書くより大きいため（docs/06-技術選定.md）。クエリが増えたら切り替える。
+// 直接書くより大きいため（docs/03-architecture/04-tech-stack.md）。クエリが増えたら切り替える。
 package repository
 
 import (

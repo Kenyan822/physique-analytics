@@ -1,7 +1,7 @@
 // Package vision は食事の写真から PFC を推定する（要件 N-06）。
 //
 // **食品マスタを持たない設計の弱点は「初めて食べるものの入力」**で、
-// そこを Vision 対応の LLM で埋める（docs/01-要件定義.md §4.3）。
+// そこを Vision 対応の LLM で埋める（docs/02-requirements/01-overview.md §4.3）。
 //
 // 推定結果はそのまま保存しない。**必ず編集可能な形で提示し、
 // 確認してから記録する。** 保存するときは source を ai_estimated にして、

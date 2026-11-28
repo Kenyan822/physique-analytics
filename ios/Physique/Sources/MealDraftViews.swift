@@ -561,7 +561,7 @@ private struct NumberBox: View {
                 .keyboardType(keyboard)
                 .multilineTextAlignment(.center)
                 .monospacedDigit()
-                // **枠を付けて 44pt にする。** 細い数字だけだとタップが外れる（docs/swift/ui-layout.md）
+                // **枠を付けて 44pt にする。** 細い数字だけだとタップが外れる（docs/04-development/swift/ui-layout.md）
                 .frame(minHeight: 36)
                 .background(Color.secondary.opacity(0.1), in: RoundedRectangle(cornerRadius: 6))
                 .accessibilityIdentifier(id)

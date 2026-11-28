@@ -72,7 +72,7 @@ create table workout_sets (
   session_id  uuid        not null references workout_sessions (id),
   exercise_id uuid        not null references exercises (id),
   set_no      integer     not null check (set_no >= 1),
-  -- kg 固定（docs/02-データモデル.md）。lb との混在は集計を壊す
+  -- kg 固定（docs/03-architecture/02-data-model.md）。lb との混在は集計を壊す
   weight_kg   numeric(6,2) not null check (weight_kg >= 0),
   reps        integer     not null check (reps >= 0),
   -- RIR がないと推定1RMが計算できない。ただし過去データ取り込み（要件 I-01）では

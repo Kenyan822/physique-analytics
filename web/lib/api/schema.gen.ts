@@ -328,7 +328,7 @@ export interface paths {
         /**
          * 周囲長の一覧
          * @description 要件 B-02。**起床直後・食事前・同じメジャー・同じ強さ**で測る
-         *     （docs/02-データモデル.md）。日中は食事と姿勢でウエストが2〜3cm動く。
+         *     （docs/03-architecture/02-data-model.md）。日中は食事と姿勢でウエストが2〜3cm動く。
          */
         get: operations["listMeasurements"];
         /** 周囲長の登録・更新 */
@@ -373,7 +373,7 @@ export interface paths {
         put?: never;
         /**
          * 食事の記録
-         * @description 要件 N-01。**食品マスタは持たない**（docs/01-要件定義.md §4.3）。
+         * @description 要件 N-01。**食品マスタは持たない**（docs/02-requirements/01-overview.md §4.3）。
          *     名前と PFC を直接入れ、過去の記録がそのまま次回の候補になる。
          */
         post: operations["createMeal"];
@@ -1015,7 +1015,7 @@ export interface paths {
          * 撮影ガイド用の前回写真
          * @description 要件 B-05。**同じ距離・角度・ポーズを再現する**ために、撮影時に
          *     前回の写真を重ねて表示する。条件を固定しないと比較が成立しない
-         *     （docs/02-データモデル.md）。
+         *     （docs/03-architecture/02-data-model.md）。
          *
          *     向きごとに直近の1枚を返す。
          */
@@ -1491,7 +1491,7 @@ export interface components {
         /** @enum {string} */
         MealSlot: "朝食" | "昼食" | "夕食" | "間食";
         /**
-         * @description 手入力か AI 推定か（docs/02-データモデル.md）。
+         * @description 手入力か AI 推定か（docs/03-architecture/02-data-model.md）。
          *     推定値の比率が高い週は、体重トレンドとの整合が取れない可能性があるため
          *     分析の確度を下げて扱う。
          *
@@ -3181,7 +3181,7 @@ export interface operations {
         requestBody: {
             content: {
                 "multipart/form-data": {
-                    /** @description jpeg / png / webp / heic。送った順が写真の番号になる */
+                    /** @description jpeg / png / webp / gif（エージェントが読める形式）。送った順が写真の番号になる */
                     photos: string[];
                     /**
                      * Format: date-time

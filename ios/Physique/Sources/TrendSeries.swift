@@ -3,7 +3,7 @@ import Foundation
 /// 推移グラフに出す指標（要件 A-06）。
 ///
 /// **ここで扱うのは「数値の推移を見る」だけ。** 判定も提案もしない。
-/// 事前に定義できない分析は MCP の担当（[ADR-0010](../../../docs/adr/0010-mcp-over-analysis-ui.md)）。
+/// 事前に定義できない分析は MCP の担当（[ADR-0010](../../../docs/06-adr/0010-mcp-over-analysis-ui.md)）。
 enum BodyMetric: String, CaseIterable, Identifiable, Sendable {
     case weight = "体重"
     case bodyfat = "体脂肪率"

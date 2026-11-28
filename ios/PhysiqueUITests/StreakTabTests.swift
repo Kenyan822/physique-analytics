@@ -15,7 +15,7 @@ final class StreakTabTests: XCTestCase {
     }
 
     func test_継続タブを開いて月を戻せる() {
-        // **タブは identifier を持たない。** label で引く（docs/swift/testing.md）
+        // **タブは identifier を持たない。** label で引く（docs/04-development/swift/testing.md）
         let tab = app.tabBars.buttons["継続"]
         XCTAssertTrue(tab.waitForExistence(timeout: UITimeout.slow), "継続タブが出ること")
         XCTAssertTrue(tab.isHittable, "押せる位置にあること")

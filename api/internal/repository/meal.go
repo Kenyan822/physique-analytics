@@ -17,7 +17,7 @@ import (
 // Meal は食事記録へのアクセス（要件 N-01 / N-02 / N-04）。
 //
 // **食品マスタを持たない。** 記録時に名前と PFC を直接入れ、過去の記録が
-// そのまま候補になる（docs/01-要件定義.md §4.3）。
+// そのまま候補になる（docs/02-requirements/01-overview.md §4.3）。
 type Meal struct {
 	db DBTX
 }

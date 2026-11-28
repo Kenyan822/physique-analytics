@@ -100,7 +100,7 @@ func correlations(ctx context.Context, d Deps, in correlationsIn) (correlationsO
 		return ds, vs
 	}
 
-	// 睡眠・HRV は「翌日」のパフォーマンスに効く（docs/03-分析ロジック.md 分析6）
+	// 睡眠・HRV は「翌日」のパフォーマンスに効く（docs/02-requirements/02-analytics-rules.md 分析6）
 	lagged := []struct {
 		label string
 		get   func(analytics.DailyPoint) *float64

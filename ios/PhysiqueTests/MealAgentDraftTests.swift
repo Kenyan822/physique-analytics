@@ -473,7 +473,7 @@ struct MealDraftComposerTests {
         #expect(!body.contains(#"name="places""#))
     }
 
-    /// N-08 のプライバシー方針（docs/swift/location.md と同じ考え方）
+    /// N-08 のプライバシー方針（docs/04-development/swift/location.md と同じ考え方）
     @Test("**緯度経度をサーバに送らない**")
     func neverSendsCoordinates() async throws {
         let (c, t) = composer(FakeLocation(permission: .granted, at: here), FakePlaceSearch(shops))

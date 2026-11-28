@@ -37,7 +37,7 @@ let maxPlaceNameLength = 100
 ///
 /// チェーン店は同じ名前が近くに並ぶことがある。重複を残すと10件の枠が埋まる。
 /// `sorted(by:)` は安定ではないので、同じ距離は元の順（MapKit の順）で決める
-/// （docs/swift/location.md）。
+/// （docs/04-development/swift/location.md）。
 func placeCandidates(_ places: [NearbyPlace]) -> [String] {
     let ordered = places.enumerated()
         .sorted { $0.element.meters == $1.element.meters ? $0.offset < $1.offset

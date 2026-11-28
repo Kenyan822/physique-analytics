@@ -83,7 +83,7 @@ func TestContestPace_出せない入力(t *testing.T) {
 func TestContestPace_安全域の判定(t *testing.T) {
 	t.Parallel()
 
-	// **0.7%/週 を超えると LBM を失う**（docs/01-要件定義.md A-10）
+	// **0.7%/週 を超えると LBM を失う**（docs/02-requirements/01-overview.md A-10）
 	tooFast, _ := analytics.ContestPace(80, 18, 11, 8)
 	if !tooFast.TooFast {
 		t.Errorf("TooFast = false, want true（%.2f %%/週）", tooFast.PacePctPerWeek)

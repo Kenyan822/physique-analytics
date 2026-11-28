@@ -7,7 +7,7 @@ body:
     id: requirement-id
     attributes:
       label: 要件ID
-      description: docs/01-要件定義.md の機能ID
+      description: docs/02-requirements/01-overview.md の機能ID
       placeholder: "T-02 / N-03 / A-14 など"
     validations:
       required: true

@@ -2,7 +2,7 @@ package analytics
 
 import "math"
 
-// 周囲長から出す指標（要件 A-11）。仕様は docs/03-分析ロジック.md の「分析2」。
+// 周囲長から出す指標（要件 A-11）。仕様は docs/02-requirements/02-analytics-rules.md の「分析2」。
 
 // VTaperRatio は V 字が成立するとみなす肩/ウエスト比。
 //

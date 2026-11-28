@@ -100,7 +100,7 @@ func TestEstimateMeal_下書きとして返す(t *testing.T) {
 	if got.Name != "鶏むねと白米" || got.Kcal == nil || *got.Kcal != 620 {
 		t.Errorf("推定が返っていない: %+v", got)
 	}
-	// **推定値であることをデータに残す**（docs/02-データモデル.md）
+	// **推定値であることをデータに残す**（docs/03-architecture/02-data-model.md）
 	if got.Source != openapi.MealSourceAiEstimated {
 		t.Errorf("Source = %q, want ai_estimated", got.Source)
 	}
