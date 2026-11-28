@@ -446,6 +446,7 @@ private final class StubTransport: HTTPTransport, @unchecked Sendable {
             "summary": "保存済みの成分表の行を使った",
             "sources": [],
             "confidence": "high",
+            "questions": [["text": "ご飯の量は？", "choices": ["小盛", "並盛", "大盛"]]],
         ] as [String: Any] : NSNull()
 
         return [

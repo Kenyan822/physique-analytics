@@ -670,6 +670,85 @@ struct MealDraftsModelTests {
 
 // MARK: - 提案を確認する
 
+/// 質問つきの提案。カスタマイズが分からず、標準で出して聞いている
+private let withQuestions = draftJSON(status: "proposed", proposal: #"""
+{"place":"カフェB","items":[{"name":"ラテ","qty":"トール","kcal":232}],"photos":[],"summary":"標準で計算",
+ "confidence":"medium",
+ "questions":[{"text":"サイズはどれですか？","choices":["ショート","トール","グランデ"]},
+              {"text":"ミルクを変えましたか？","choices":["変更しない","オーツミルクに変更"]}]}
+"""#)
+
+@Suite("質問に答える")
+@MainActor
+struct MealDraftQuestionTests {
+    private func model(_ responses: [(String, Int)] = []) throws -> (MealDraftDetailModel, FakeTransport) {
+        let (client, t) = api(responses)
+
+        return (MealDraftDetailModel(api: client, draft: try decode(withQuestions), sleep: { _ in }), t)
+    }
+
+    @Test("**質問と選択肢を読む**")
+    func decodes() throws {
+        let (m, _) = try model()
+
+        #expect(m.questions.count == 2)
+        #expect(m.questions[1].choices == ["変更しない", "オーツミルクに変更"])
+    }
+
+    @Test("**質問の無い提案も読める**（項目が無い）")
+    func noQuestions() throws {
+        let (client, _) = api([])
+        let m = MealDraftDetailModel(api: client, draft: try decode(proposed), sleep: { _ in })
+
+        #expect(m.questions.isEmpty)
+        #expect(!m.canAnswer)
+    }
+
+    @Test("**選んだ答えをまとめて1回で送る**（質問ごとに推定し直さない）")
+    func sendsAllAnswersAtOnce() async throws {
+        let (m, t) = try model([(draftJSON(status: "pending"), 200)])
+
+        m.choose("グランデ", for: 0)
+        m.choose("オーツミルクに変更", for: 1)
+        #expect(m.canAnswer)
+
+        await m.sendAnswers()
+
+        #expect(t.requests.count == 1)
+        let body = String(decoding: try #require(t.requests.first?.httpBody), as: UTF8.self)
+        #expect(body.contains("サイズはどれですか？") && body.contains("グランデ"))
+        #expect(body.contains("ミルクを変えましたか？") && body.contains("オーツミルクに変更"))
+        #expect(m.draft.status == .pending)
+        // 送ったら選択は消す。次の提案には次の質問が来る
+        #expect(!m.canAnswer)
+    }
+
+    @Test("**同じ質問で選び直すと置き換わる**。もう一度押すと外れる")
+    func rechoose() throws {
+        let (m, _) = try model()
+
+        m.choose("ショート", for: 0)
+        m.choose("トール", for: 0)
+        #expect(m.chosen(for: 0) == "トール")
+
+        m.choose("トール", for: 0)
+        #expect(m.chosen(for: 0) == nil)
+    }
+
+    @Test("**一言も添えられる**。答えと一緒に送る")
+    func withNote() async throws {
+        let (m, t) = try model([(draftJSON(status: "pending"), 200)])
+
+        m.choose("トール", for: 0)
+        m.message = "シロップ追加"
+        await m.sendAnswers()
+
+        let body = String(decoding: try #require(t.requests.first?.httpBody), as: UTF8.self)
+        #expect(body.contains("トール") && body.contains("シロップ追加"))
+        #expect(m.message.isEmpty)
+    }
+}
+
 @Suite("提案を確認する")
 @MainActor
 struct MealDraftDetailModelTests {

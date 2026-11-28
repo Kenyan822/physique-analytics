@@ -456,6 +456,11 @@ struct MealDraftDetailView: View {
 
     @ViewBuilder
     private func proposalSections(_ p: MealProposal) -> some View {
+        // **質問は品目の上に出す。** 答えると値が変わるので、数字を直す前に見てほしい
+        if !model.questions.isEmpty {
+            questionsSection
+        }
+
         Section {
             ForEach($model.items) { $item in
                 ItemEditor(item: $item)
@@ -486,6 +491,45 @@ struct MealDraftDetailView: View {
                     Link(s, destination: url).font(.caption).lineLimit(1)
                 }
             }
+        }
+    }
+
+    private var questionsSection: some View {
+        Section {
+            ForEach(Array(model.questions.enumerated()), id: \.offset) { i, q in
+                VStack(alignment: .leading, spacing: 8) {
+                    Text(q.text).font(.subheadline)
+                    // 選択肢は横に流す。長い名前（「豆乳(調製豆乳)に変更」など）もあるので折り返す
+                    ChoiceFlow(spacing: 6) {
+                        ForEach(Array((q.choices ?? []).enumerated()), id: \.offset) { j, choice in
+                            let selected = model.chosen(for: i) == choice
+                            Button {
+                                model.choose(choice, for: i)
+                            } label: {
+                                Text(choice).font(.footnote)
+                            }
+                            // **Form の行の中のボタンは、枠つきにしないと行全体が1つのボタンになる**
+                            .buttonStyle(.bordered)
+                            .tint(selected ? .accentColor : .secondary)
+                            .accessibilityIdentifier("draftChoice.\(i).\(j)")
+                            .accessibilityAddTraits(selected ? .isSelected : [])
+                        }
+                    }
+                }
+                .padding(.vertical, 2)
+            }
+
+            Button {
+                Task { await model.sendAnswers() }
+            } label: {
+                Label("答えて推定し直す", systemImage: "arrow.clockwise")
+            }
+            .disabled(!model.canAnswer)
+            .accessibilityIdentifier("sendAnswers")
+        } header: {
+            Text("確かめたいこと")
+        } footer: {
+            Text("答えなくても、今の値で記録できる。下の欄に一言を書くと一緒に送る")
         }
     }
 
@@ -587,5 +631,54 @@ private struct PhotoReading: View {
                 Text(reading.reading).font(.caption).foregroundStyle(.secondary)
             }
         }
+    }
+}
+
+/// 選択肢を横に並べ、入り切らなければ折り返す。
+private struct ChoiceFlow: Layout {
+    var spacing: CGFloat = 6
+
+    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
+        let rows = arrange(width: proposal.width ?? .infinity, subviews: subviews)
+
+        return CGSize(width: proposal.width ?? rows.map(\.width).max() ?? 0,
+                      height: rows.map(\.height).reduce(0, +) + spacing * CGFloat(max(0, rows.count - 1)))
+    }
+
+    func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
+        var y = bounds.minY
+        for row in arrange(width: bounds.width, subviews: subviews) {
+            var x = bounds.minX
+            for i in row.indices {
+                let size = subviews[i].sizeThatFits(.unspecified)
+                subviews[i].place(at: CGPoint(x: x, y: y), proposal: ProposedViewSize(size))
+                x += size.width + spacing
+            }
+            y += row.height + spacing
+        }
+    }
+
+    private struct Row {
+        var indices: [Int] = []
+        var width: CGFloat = 0
+        var height: CGFloat = 0
+    }
+
+    private func arrange(width: CGFloat, subviews: Subviews) -> [Row] {
+        var rows: [Row] = [Row()]
+        for i in subviews.indices {
+            let size = subviews[i].sizeThatFits(.unspecified)
+            let needed = rows[rows.count - 1].indices.isEmpty ? size.width : rows[rows.count - 1].width + spacing + size.width
+            if needed > width, !rows[rows.count - 1].indices.isEmpty {
+                rows.append(Row())
+            }
+            var row = rows[rows.count - 1]
+            row.width = row.indices.isEmpty ? size.width : row.width + spacing + size.width
+            row.height = max(row.height, size.height)
+            row.indices.append(i)
+            rows[rows.count - 1] = row
+        }
+
+        return rows
     }
 }

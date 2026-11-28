@@ -287,6 +287,8 @@ final class MealDraftDetailModel {
     private(set) var isClosed = false
     /// 記録した食事。**呼ぶ側が一覧を取り直すのに使う**
     private(set) var confirmed: [Meal] = []
+    /// 質問への答え（質問の番号 → 選んだもの）。**送るまでは手元に溜める**
+    private var answers: [Int: String] = [:]
 
     private let api: APIClient
     /// 取り直しの間隔を待つ。**テストで差し替える**（数秒待たせない・止められたことを再現する）
@@ -309,6 +311,49 @@ final class MealDraftDetailModel {
 
     var canSendMessage: Bool {
         !message.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty && !isWorking
+    }
+
+    /// エージェントからの質問。無ければ空
+    var questions: [MealProposalQuestion] { draft.proposal?.questions ?? [] }
+
+    /// 答えを送れるか。1つでも選んでいれば送れる
+    var canAnswer: Bool { !answers.isEmpty && !isWorking }
+
+    func chosen(for question: Int) -> String? { answers[question] }
+
+    /// 答えを選ぶ。**同じものをもう一度押すと外す**（選び間違いを戻せる）
+    func choose(_ choice: String, for question: Int) {
+        guard questions.indices.contains(question) else { return }
+        answers[question] = answers[question] == choice ? nil : choice
+    }
+
+    /// 選んだ答えを、一言と一緒に1回で送る。
+    ///
+    /// **質問ごとに送らない。** 送るたびに最初から推定し直すので、3つ答えると3回走る。
+    /// 答えは「質問 → 答え」の文章にする。エージェントには一言・修正と同じものとして届く
+    func sendAnswers() async {
+        guard canAnswer else { return }
+
+        var lines = answers.keys.sorted().compactMap { i -> String? in
+            guard questions.indices.contains(i), let a = answers[i] else { return nil }
+
+            return "\(questions[i].text) → \(a)"
+        }
+        let note = message.trimmingCharacters(in: .whitespacesAndNewlines)
+        if !note.isEmpty { lines.append(note) }
+
+        errorMessage = nil
+        isWorking = true
+        defer { isWorking = false }
+
+        do {
+            apply(try await api.addMealDraftMessage(id: draft.id, body: lines.joined(separator: "\n")))
+            answers = [:]
+            message = ""
+        } catch {
+            // **選んだものは消さない。** 選び直させない
+            errorMessage = (error as? LocalizedError)?.errorDescription ?? "送れない"
+        }
     }
 
     func removeItems(at offsets: IndexSet) {
@@ -417,6 +462,8 @@ final class MealDraftDetailModel {
         draft = new
         if changed {
             items = (new.proposal?.items ?? []).map(MealDraftItemForm.init)
+            // 提案が変われば質問も変わる。前の質問への選択は持ち越さない
+            answers = [:]
         }
     }
 }

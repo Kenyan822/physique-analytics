@@ -81,9 +81,11 @@ final class MealDraftTests: XCTestCase {
         openList()
         app.buttons["mealDraftRow.proposed"].tap()
 
+        // 質問の欄の分だけ下にある。Form は画面外の行を作らないので、送ってから探す
+        XCTAssertTrue(app.buttons["confirmDraft"].waitForExistence(timeout: UITimeout.normal), "提案が開くこと")
         let message = app.textFields["draftMessage"]
-        XCTAssertTrue(message.waitForExistence(timeout: UITimeout.normal), "修正の欄が出ること")
         scrollUntilHittable(message)
+        XCTAssertTrue(message.exists, "修正の欄が出ること")
         message.tap()
         message.typeText("ご飯は並")
 
@@ -97,14 +99,34 @@ final class MealDraftTests: XCTestCase {
         )
     }
 
+    /// 質問に答える。**選択肢も「答えて推定し直す」も押せること**
+    func test_質問に選択肢で答えられる() {
+        openList()
+        app.buttons["mealDraftRow.proposed"].tap()
+
+        let choice = app.buttons["draftChoice.0.2"]
+        XCTAssertTrue(choice.waitForExistence(timeout: UITimeout.normal), "選択肢が出ること")
+        XCTAssertTrue(choice.isHittable, "選択肢が押せる位置にあること")
+        choice.tap()
+
+        let send = app.buttons["sendAnswers"]
+        XCTAssertTrue(send.isHittable, "答えて推定し直すが押せる位置にあること")
+        XCTAssertTrue(send.isEnabled, "選んだら押せること")
+        send.tap()
+
+        XCTAssertTrue(app.descendants(matching: .any)["draftEstimating"].firstMatch
+                          .waitForExistence(timeout: UITimeout.normal), "送ったら推定し直すこと")
+    }
+
     /// 破棄する。**消すのは確かめてから**
     func test_提案を破棄できる() {
         openList()
         app.buttons["mealDraftRow.proposed"].tap()
 
+        XCTAssertTrue(app.buttons["confirmDraft"].waitForExistence(timeout: UITimeout.normal), "提案が開くこと")
         let discard = app.buttons["discardDraft"]
-        XCTAssertTrue(discard.waitForExistence(timeout: UITimeout.normal), "破棄が出ること")
         scrollUntilHittable(discard)
+        XCTAssertTrue(discard.exists, "破棄が出ること")
         XCTAssertTrue(discard.isHittable, "押せる位置にあること")
         discard.tap()
 
@@ -158,7 +180,8 @@ final class MealDraftTests: XCTestCase {
     /// Form の下の方にある要素まで送る
     private func scrollUntilHittable(_ element: XCUIElement, attempts: Int = 5) {
         var n = 0
-        while !element.isHittable, n < attempts {
+        // 画面外の行はまだ無いことがある。exists を先に見る（無い要素の isHittable は落ちる）
+        while !(element.exists && element.isHittable), n < attempts {
             app.swipeUp()
             n += 1
         }

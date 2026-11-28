@@ -120,6 +120,15 @@ struct MealProposal: Codable, Sendable {
     let summary: String
     var sources: [String]?
     var confidence: MealProposalConfidence?
+    /// エージェントからの質問（サイズ・カスタマイズなど）。**提案は標準の内容で出ている**ので、
+    /// 答えなくても記録できる。古いサーバは返さないので省略可
+    var questions: [MealProposalQuestion]?
+}
+
+/// エージェントからの質問。選択肢は公式のメニューの名前
+struct MealProposalQuestion: Codable, Hashable, Sendable {
+    let text: String
+    var choices: [String]?
 }
 
 struct MealDraftPhoto: Codable, Hashable, Sendable {
