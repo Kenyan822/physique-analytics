@@ -3181,7 +3181,7 @@ export interface operations {
         requestBody: {
             content: {
                 "multipart/form-data": {
-                    /** @description jpeg / png / webp / heic。送った順が写真の番号になる */
+                    /** @description jpeg / png / webp / gif（エージェントが読める形式）。送った順が写真の番号になる */
                     photos: string[];
                     /**
                      * Format: date-time
