@@ -8,11 +8,15 @@
 package blobstore
 
 import (
+	"bytes"
+	"context"
 	"crypto/hmac"
 	"crypto/sha256"
 	"encoding/hex"
 	"errors"
 	"fmt"
+	"io"
+	"net/http"
 	"net/url"
 	"strconv"
 	"strings"
@@ -49,7 +53,8 @@ type Config struct {
 
 // R2 は Cloudflare R2 への署名付き URL を発行する。
 type R2 struct {
-	cfg Config
+	cfg    Config
+	client *http.Client
 }
 
 // NewR2 は R2 を作る。
@@ -58,7 +63,47 @@ func NewR2(cfg Config) *R2 {
 		cfg.Region = "auto"
 	}
 
-	return &R2{cfg: cfg}
+	return &R2{cfg: cfg, client: &http.Client{Timeout: 30 * time.Second}}
+}
+
+// WithHTTPClient は送信に使うクライアントを差し替える（テスト用）。
+func (r *R2) WithHTTPClient(c *http.Client) *R2 {
+	r.client = c
+
+	return r
+}
+
+// transferURLExpiry は API 自身が送受信するときの署名の寿命。すぐ使うので短くてよい
+const transferURLExpiry = 5 * time.Minute
+
+// Put は API が受け取った画像を置く（食事の写真・ADR-0019）。
+//
+// 身体写真のように端末から直接上げさせず API を経由させるのは、食事の写真は縮小済みで
+// 小さく、下書きと同時に作りたいから。鍵をヘッダに載せる署名は実装せず、
+// 既にある署名付きURLを自分で使う。
+func (r *R2) Put(ctx context.Context, key, mimeType string, body []byte) error {
+	u, err := r.PresignPut(key, transferURLExpiry, time.Now())
+	if err != nil {
+		return err
+	}
+	req, err := http.NewRequestWithContext(ctx, http.MethodPut, u, bytes.NewReader(body))
+	if err != nil {
+		return fmt.Errorf("リクエストを作れない: %w", err)
+	}
+	req.Header.Set("Content-Type", mimeType)
+
+	res, err := r.client.Do(req)
+	if err != nil {
+		return fmt.Errorf("写真を置けない: %w", err)
+	}
+	defer func() { _ = res.Body.Close() }()
+	if res.StatusCode/100 != 2 {
+		b, _ := io.ReadAll(io.LimitReader(res.Body, 512))
+
+		return fmt.Errorf("写真を置けない: %d %s", res.StatusCode, b)
+	}
+
+	return nil
 }
 
 // Enabled は写真の機能が使える状態かを返す。
