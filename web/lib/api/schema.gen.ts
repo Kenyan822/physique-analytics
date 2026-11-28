@@ -476,6 +476,111 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/meal-drafts": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * 確認待ちの下書きの一覧
+         * @description 要件 N-06 / ADR-0019。記録も破棄もしていない下書き（pending / running /
+         *     proposed / failed）を新しい順に返す。**プッシュ通知が使えない**ので、
+         *     アプリを開いたときにこれで確認待ちを出す。
+         */
+        get: operations["listMealDrafts"];
+        put?: never;
+        /**
+         * 写真と一言から下書きを作る
+         * @description 要件 N-06 / ADR-0019。作った時点でエージェントの推定が始まり、
+         *     **約1分後に** `status: proposed` になる。待たずに閉じてよい。
+         *
+         *     **写真は API を経由させる**（`/v1/photos` の署名付きURLと違う）。
+         *     端末で縮小済み（1枚数百 KB）なので負担は小さく、1回の送信で
+         *     「写真の無い下書き」ができない。
+         */
+        post: operations["createMealDraft"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/meal-drafts/{draftId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                draftId: components["parameters"]["DraftId"];
+            };
+            cookie?: never;
+        };
+        /**
+         * 下書きの詳細
+         * @description 写真には短期の署名付きURLを添える（ADR-0008）
+         */
+        get: operations["getMealDraft"];
+        put?: never;
+        post?: never;
+        /**
+         * 下書きを破棄する
+         * @description 行は消さず `discarded` にする。推定がどこで外れたかを後から見られるように
+         */
+        delete: operations["discardMealDraft"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/meal-drafts/{draftId}/messages": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                draftId: components["parameters"]["DraftId"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * 一言・修正を足して推定し直す
+         * @description 「並じゃなくて大盛り」「半分残した」のような文章で直す。
+         *     **撮影時の一言と区別しない。** どちらもエージェントへの追加情報で、
+         *     足すと `pending` に戻り、続きから推定し直す。
+         */
+        post: operations["addMealDraftMessage"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/meal-drafts/{draftId}/confirm": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                draftId: components["parameters"]["DraftId"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * 提案を確定して記録する
+         * @description `items` を meals に記録する（`source: ai_estimated`、`draftId` つき）。
+         *     日付と時刻は下書きのもの。**提案の値をそのまま送ってもよいし、直してから
+         *     送ってもよい。** 直した差分は提案と記録を比べれば分かる。
+         */
+        post: operations["confirmMealDraft"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/food-items": {
         parameters: {
             query?: never;
@@ -1817,6 +1922,74 @@ export interface components {
             source: components["schemas"]["MealSource"];
         };
         /**
+         * @description pending: 推定待ち / running: 推定中 / proposed: 確認待ち / failed: 推定に失敗 /
+         *     confirmed: 記録済み / discarded: 破棄
+         * @enum {string}
+         */
+        MealDraftStatus: "pending" | "running" | "proposed" | "failed" | "confirmed" | "discarded";
+        MealDraftItem: {
+            name: string;
+            qty?: string | null;
+            kcal?: number | null;
+            proteinG?: number | null;
+            fatG?: number | null;
+            carbG?: number | null;
+            /** @description 反映したオプション（「大盛り」「生卵」）。記録には残らない */
+            options?: string[];
+        };
+        /**
+         * @description エージェントが付けた写真の役割
+         * @enum {string}
+         */
+        MealDraftPhotoRole: "dish" | "leftover" | "receipt" | "label" | "menu" | "other";
+        /** @description エージェントの提案。**記録されていない** */
+        MealProposal: {
+            /** @description 特定した店 */
+            place?: string | null;
+            items: components["schemas"]["MealDraftItem"][];
+            /** @description 写真ごとの解釈。外れていれば利用者がその場で気付ける */
+            photos: {
+                position: number;
+                role: components["schemas"]["MealDraftPhotoRole"];
+                /** @description 読み取った内容 */
+                reading: string;
+            }[];
+            /** @description 根拠。どの表のどの行を使ったか */
+            summary: string;
+            /** @description 参照した成分表の URL */
+            sources?: string[];
+            /** @enum {string} */
+            confidence?: "high" | "medium" | "low";
+        };
+        MealDraftPhoto: {
+            position: number;
+            mimeType: string;
+            /** @description 短期の署名付きURL（ADR-0008） */
+            url?: string | null;
+        };
+        MealDraftMessage: {
+            body: string;
+            /** Format: date-time */
+            createdAt: string;
+        };
+        MealDraft: {
+            /** Format: uuid */
+            id: string;
+            /** Format: date */
+            date: string;
+            at?: string | null;
+            status: components["schemas"]["MealDraftStatus"];
+            placeCandidates: string[];
+            proposal?: components["schemas"]["MealProposal"] | null;
+            error?: string | null;
+            photos: components["schemas"]["MealDraftPhoto"][];
+            messages: components["schemas"]["MealDraftMessage"][];
+            /** Format: date-time */
+            createdAt: string;
+            /** Format: date-time */
+            updatedAt: string;
+        };
+        /**
          * @description 正面 / 側面 / 背面
          * @enum {string}
          */
@@ -1982,6 +2155,7 @@ export interface components {
         SessionId: string;
         SetId: string;
         TemplateId: string;
+        DraftId: string;
         MuscleGroup: components["schemas"]["MuscleGroup"];
         /** @description 論理削除済みを含めるか。同期用途以外では false */
         IncludeDeleted: boolean;
@@ -2971,6 +3145,182 @@ export interface operations {
             };
             400: components["responses"]["BadRequest"];
             401: components["responses"]["Unauthorized"];
+        };
+    };
+    listMealDrafts: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        items: components["schemas"]["MealDraft"][];
+                    };
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+        };
+    };
+    createMealDraft: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "multipart/form-data": {
+                    /** @description jpeg / png / webp / heic。送った順が写真の番号になる */
+                    photos: string[];
+                    /**
+                     * Format: date-time
+                     * @description 食べた時刻。写真の EXIF から取る。省くと受信時刻
+                     */
+                    takenAt?: string;
+                    /** @description 周辺の店の候補（近い順）。**店名だけ。緯度経度は送らない**（N-08） */
+                    places?: string[];
+                    /** @description 一言（「大盛り」「半分残した」）。省いてよい */
+                    note?: string;
+                };
+            };
+        };
+        responses: {
+            /** @description 作成 */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MealDraft"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            422: components["responses"]["ValidationFailed"];
+            503: components["responses"]["ServiceUnavailable"];
+        };
+    };
+    getMealDraft: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                draftId: components["parameters"]["DraftId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MealDraft"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            404: components["responses"]["NotFound"];
+        };
+    };
+    discardMealDraft: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                draftId: components["parameters"]["DraftId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description 破棄 */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            401: components["responses"]["Unauthorized"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+        };
+    };
+    addMealDraftMessage: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                draftId: components["parameters"]["DraftId"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    body: string;
+                };
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MealDraft"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+            422: components["responses"]["ValidationFailed"];
+        };
+    };
+    confirmMealDraft: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                draftId: components["parameters"]["DraftId"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    items: components["schemas"]["MealDraftItem"][];
+                };
+            };
+        };
+        responses: {
+            /** @description 記録した食事 */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        items: components["schemas"]["Meal"][];
+                    };
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+            422: components["responses"]["ValidationFailed"];
         };
     };
     listFoodItems: {
