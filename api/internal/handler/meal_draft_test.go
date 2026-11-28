@@ -211,15 +211,47 @@ func TestCreateMealDraft_推定の起動に失敗しても下書きは返す(t *
 	}
 }
 
-func TestCreateMealDraft_写真が無ければ422(t *testing.T) {
+func TestCreateMealDraft_一言だけでも作れる(t *testing.T) {
 	t.Parallel()
 
-	body, ct := draftForm{note: "大盛り"}.build(t)
+	// 「吉野家のチゲ鍋定食食った」のように、写真なしで文章から推定する（#402）
+	d, u, l := &stubMealDrafts{}, &stubUploader{}, &stubLauncher{}
+	body, ct := draftForm{note: "吉野家のチゲ鍋定食食った"}.build(t)
+	rec := send(t, draftServer(d, &stubBlobs{enabled: true}, u, l), http.MethodPost, "/v1/meal-drafts", ct, body)
+
+	if rec.Code != http.StatusCreated {
+		t.Fatalf("status = %d, body = %s", rec.Code, rec.Body)
+	}
+	if d.created == nil || len(d.created.Photos) != 0 || d.created.Note != "吉野家のチゲ鍋定食食った" {
+		t.Errorf("created = %+v", d.created)
+	}
+	if len(u.keys) != 0 || l.calls != 1 {
+		t.Errorf("保存した写真 = %v, 起動 = %d 回", u.keys, l.calls)
+	}
+}
+
+func TestCreateMealDraft_写真も一言も無ければ422(t *testing.T) {
+	t.Parallel()
+
+	body, ct := draftForm{takenAt: "2028-06-15T03:30:00Z"}.build(t)
 	rec := send(t, draftServer(&stubMealDrafts{}, &stubBlobs{enabled: true}, &stubUploader{}, &stubLauncher{}),
 		http.MethodPost, "/v1/meal-drafts", ct, body)
 
 	if rec.Code != http.StatusUnprocessableEntity {
 		t.Errorf("status = %d, want 422", rec.Code)
+	}
+}
+
+func TestCreateMealDraft_一言だけなら写真の置き場が無くても作れる(t *testing.T) {
+	t.Parallel()
+
+	// 写真を置かないので R2 は要らない
+	body, ct := draftForm{note: "吉野家の牛丼並"}.build(t)
+	rec := send(t, draftServer(&stubMealDrafts{}, &stubBlobs{enabled: false}, &stubUploader{}, &stubLauncher{}),
+		http.MethodPost, "/v1/meal-drafts", ct, body)
+
+	if rec.Code != http.StatusCreated {
+		t.Errorf("status = %d, want 201", rec.Code)
 	}
 }
 

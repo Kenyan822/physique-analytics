@@ -1627,7 +1627,7 @@ type CreateMealDraftMultipartBody struct {
 	Note *string `json:"note,omitempty"`
 
 	// Photos jpeg / png / webp / gif（エージェントが読める形式）。送った順が写真の番号になる
-	Photos []openapi_types.File `json:"photos"`
+	Photos *[]openapi_types.File `json:"photos,omitempty"`
 
 	// Places 周辺の店の候補（近い順）。**店名だけ。緯度経度は送らない**（N-08）
 	Places *[]string `json:"places,omitempty"`
