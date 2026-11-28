@@ -54,6 +54,13 @@ func run() error {
 	}
 	defer pool.Close()
 
+	r2 := blobstore.NewR2(blobstore.Config{
+		AccountID:       cfg.R2AccountID,
+		Bucket:          cfg.R2Bucket,
+		AccessKeyID:     cfg.R2AccessKeyID,
+		SecretAccessKey: cfg.R2SecretAccessKey,
+	})
+
 	// NewRouter は http.Handler を返す。認証ミドルウェアで包み直すので再代入する
 	h := handler.NewRouter(handler.New(
 		pool,
@@ -73,18 +80,15 @@ func run() error {
 		visionClient(ctx, cfg),
 		repository.NewPhoto(pool.DB()),
 		// 写真も任意。未設定なら 503 を返すだけ
-		blobstore.NewR2(blobstore.Config{
-			AccountID:       cfg.R2AccountID,
-			Bucket:          cfg.R2Bucket,
-			AccessKeyID:     cfg.R2AccessKeyID,
-			SecretAccessKey: cfg.R2SecretAccessKey,
-		}),
+		r2,
 	).
 		WithManualTargets(repository.NewManualTargets(pool.DB())).
 		WithFoodItems(repository.NewFoodItem(pool.DB())).
 		WithRoutines(repository.NewRoutine(pool.DB())).
 		WithStreaks(repository.NewStreak(pool.DB())).
-		WithDays(repository.NewDay(pool.DB())))
+		WithDays(repository.NewDay(pool.DB())).
+		// 推定のジョブの起動は #376 で差す。それまで下書きは pending のまま残る
+		WithMealDrafts(repository.NewMealDraft(pool.DB()), r2, nil))
 
 	if cfg.AuthDisabled {
 		// ローカル開発専用。本番でこのログが出ていたら設定ミス
