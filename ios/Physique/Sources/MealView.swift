@@ -141,8 +141,6 @@ struct MealView: View {
             .sheet(isPresented: $composingDraft) {
                 MealDraftComposeSheet(
                     api: api, location: location, search: placeSearch,
-                    // **撮って閉じるだけにする。** 開いたらすぐカメラ
-                    opensCamera: true,
                     onSent: { drafts.didSend($0) }
                 )
             }

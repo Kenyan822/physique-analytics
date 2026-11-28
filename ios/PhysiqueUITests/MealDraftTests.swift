@@ -21,7 +21,6 @@ final class MealDraftTests: XCTestCase {
         XCTAssertTrue(open.isHittable, "押せる位置にあること")
         open.tap()
 
-        // UI テストではカメラを自動で開かない（iOS 26 のシミュレータにはカメラがある）
         let stub = app.buttons["draftStubPhoto"]
         XCTAssertTrue(stub.waitForExistence(timeout: UITimeout.normal), "テスト用の写真の口が出ること")
         stub.tap()

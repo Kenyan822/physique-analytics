@@ -11,31 +11,18 @@ import SwiftUI
 /// 推定は約1分かかるので、ここでは待たない。結果は確認待ちの一覧に出る。
 struct MealDraftComposeSheet: View {
     @State private var composer: MealDraftComposer
-    /// 開いたらすぐカメラを出すか。**撮って閉じるだけ**にするため
-    private let opensCamera: Bool
     private let onSent: (MealAgentDraft) -> Void
     @Environment(\.dismiss) private var dismiss
 
     @State private var capturing = false
     @State private var picked: [PhotosPickerItem] = []
-    @State private var didOpenCamera = false
 
     init(
         api: APIClient, location: LocationSource, search: PlaceSearch,
-        opensCamera: Bool, onSent: @escaping (MealAgentDraft) -> Void
+        onSent: @escaping (MealAgentDraft) -> Void
     ) {
         _composer = State(initialValue: MealDraftComposer(api: api, location: location, search: search))
-        self.opensCamera = opensCamera
         self.onSent = onSent
-    }
-
-    /// UI テスト中か。`UITestSupport` は DEBUG にしか無いので、Release では常に false
-    private var isUITesting: Bool {
-        #if DEBUG
-        UITestSupport.isActive
-        #else
-        false
-        #endif
     }
 
     var body: some View {
@@ -92,17 +79,8 @@ struct MealDraftComposeSheet: View {
             }
         }
         .interactiveDismissDisabled(composer.isSending)
-        .task {
-            composer.startLookingUpPlaces()
-            // 開いた瞬間に1回だけ。閉じたカメラをまた開かない
-            //
-            // **UI テストでは開かない。** iOS 26 のシミュレータにはカメラがあり、開くと
-            // システムのカメラ画面がフォームを覆って操作できなくなる
-            if opensCamera, cameraIsAvailable, !didOpenCamera, !isUITesting {
-                didOpenCamera = true
-                capturing = true
-            }
-        }
+        // **カメラは自動で開かない。** 撮ってある写真を選ぶことも多い（利用者の判断、2026-11-28）
+        .task { composer.startLookingUpPlaces() }
     }
 
     private var photosSection: some View {
