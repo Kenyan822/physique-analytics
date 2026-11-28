@@ -10,10 +10,11 @@ import (
 	"time"
 )
 
-// agentTools はエージェントが使える道具。**組み込みは読むことと Web だけ。**
+// agentTools はエージェントが使える道具。**組み込みは読むこと・Web・手順書だけ。**
 // Bash・Edit・Write は渡さない（--tools で存在自体を消す）。
 var (
-	builtinTools = []string{"Read", "WebSearch", "WebFetch"}
+	// Skill は公式の成分表を探す手順（作業ディレクトリに置いたもの）を読むため
+	builtinTools = []string{"Read", "WebSearch", "WebFetch", "Skill"}
 	mcpTools     = []string{
 		"mcp__physique__search_meals_at_place",
 		"mcp__physique__get_chain_menu",

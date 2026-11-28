@@ -15,6 +15,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"strings"
 	"testing"
 	"time"
 
@@ -75,7 +76,7 @@ func TestE2E_写真から提案を作り修正で作り直す(t *testing.T) {
 	rec, err := drafts.Create(ctx, repository.MealDraftInput{
 		Date:   openapi_types.Date{Time: timeutil.Today()},
 		At:     &at,
-		Places: []string{"コンビニ X", "松屋 新宿店", "カフェ Y"},
+		Places: e2ePlaces(),
 		Photos: []repository.MealDraftPhotoInput{{Key: photo, MimeType: "image/jpeg"}},
 	})
 	if err != nil {
@@ -118,6 +119,15 @@ func drain(t *testing.T, r *mealagent.Runner, drafts *repository.MealDraft, id o
 	t.Logf("%.0f 秒\n%s", time.Since(start).Seconds(), b)
 
 	return *got.Draft.Proposal
+}
+
+// e2ePlaces は店の候補。E2E_PLACES（カンマ区切り）で差し替えられる
+func e2ePlaces() []string {
+	if v := os.Getenv("E2E_PLACES"); v != "" {
+		return strings.Split(v, ",")
+	}
+
+	return []string{"コンビニ X", "松屋 新宿店", "カフェ Y"}
 }
 
 func total(p openapi.MealProposal) int {
