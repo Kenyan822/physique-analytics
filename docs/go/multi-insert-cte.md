@@ -54,3 +54,29 @@ db.Query(ctx, `... jsonb_to_recordset($2::jsonb) ...`, id, payload)
 **`string(payload)` で渡す**と text として送られ、jsonb に読める。
 
 `json.Marshal` の戻り値をそのまま渡したくなるが、Postgres から見た型が違う。
+
+## `[]uuid.UUID` は配列の要素型を決められないことがある
+
+```go
+db.Exec(ctx, `with m as (update ... where id = any($4::uuid[])) update ...`, ..., ids)
+// unable to encode []uuid.UUID{...} into text format for unknown type (OID 0)
+```
+
+`google/uuid` の `UUID` は `[16]byte` で、pgx は単体なら uuid として送れる。ところが配列で、
+しかも**データ変更の CTE の中でしか使わない引数**だと、`::uuid[]` を付けても型が決まらず
+encode に失敗した。同じ引数を別の文で使う `Fail` は通ったので、文の形に依存している。
+
+`[]string` で渡すと text の配列として送られ、`::uuid[]` で読める。確実な方を選んだ。
+
+## `now()` はトランザクションの中で進まない
+
+```sql
+insert into chain_menus (...) values (...)   -- fetched_at default now()
+insert into chain_menus (...) values (...)   -- 同じトランザクションなら同じ時刻
+```
+
+`now()` は**トランザクションの開始時刻**を返す。テストは1つのトランザクションで
+動かして最後に巻き戻すので、「2回保存したら後の方が最新」が成り立たなかった。
+本番でも、1つのトランザクションで2回保存すれば同じことが起きる。
+
+順序に意味がある時刻は `clock_timestamp()`（実際の時刻）で入れる。

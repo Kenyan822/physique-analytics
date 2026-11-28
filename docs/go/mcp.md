@@ -324,3 +324,26 @@ mcp.AddTool(s, &mcp.Tool{
 
 `DestructiveHint` と `IdempotentHint` が `*bool` なのは、
 **「false」と「言っていない」を区別するため。** 既定値が同じでない。
+
+## 外から見える道具は、実際にクライアントとして繋いで確かめる
+
+**状況**: 食事の推定エージェント用のサーバ（`NewMealAgent`）は、**`log_meal` と `query` を
+持たないこと**が安全の要になる（Web の成分表に指示が埋め込まれていても、記録や任意の SQL に
+届かないようにするため）。これをテストしたい。
+
+**判断**: `mcp.NewInMemoryTransports()` でサーバとクライアントを繋ぎ、`ListTools` の結果を見る。
+
+```go
+st, ct := mcp.NewInMemoryTransports()
+srv.Connect(ctx, st, nil)
+cs, _ := mcp.NewClient(&mcp.Implementation{Name: "test"}, nil).Connect(ctx, ct, nil)
+res, _ := cs.ListTools(ctx, nil)
+```
+
+**理由**: 「登録する関数を呼んでいないこと」を見るテストは、登録の書き方を変えると空振りする。
+クライアントから見える一覧なら、どう登録したかに依らない。
+
+ついでに分かったこと: **`AddTool` は出力の型から JSON スキーマを作れないと panic する。**
+`openapi_types.Date`（`time.Time` を埋め込んだ型）を出力に含めたら
+`custom schema for embedded struct must have type "object"` で落ちた。
+MCP の出力は自前の型に詰め替え、日付は文字列にする。

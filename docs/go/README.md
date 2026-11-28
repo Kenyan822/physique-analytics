@@ -70,7 +70,7 @@ b := append(a[:1], 4)   // a も [1 4 3] に変わる
 | [rounding-invariant.md](rounding-invariant.md) | **丸めても壊れない不変条件を、丸め方で守る**。誤差を1か所に集める、有限入力は全数テスト、`math.Round` と Python の `round` の違い |
 | [constraint-violation.md](constraint-violation.md) | **制約違反を 500 にしない**。`errors.As` で `PgError` を SQLSTATE で判別、応答を作る1か所で受ける、detail は制約名だけ、実際に違反を起こすテスト |
 | [day-detail.md](day-detail.md) | **1日ぶんの要約**。判定を二重実装せず1日の範囲で既存関数を呼ぶ、`*bool` で「未達」と「判定できない」を分ける、必ず1行返る集計 |
-| [multi-insert-cte.md](multi-insert-cte.md) | **複数テーブルへの書き込みを1文にまとめる**。データ変更の CTE で原子的にする、`unnest ... with ordinality`、pgx は `[]byte` を bytea として送る |
+| [multi-insert-cte.md](multi-insert-cte.md) | **複数テーブルへの書き込みを1文にまとめる**。データ変更の CTE で原子的にする、`unnest ... with ordinality`、pgx は `[]byte` を bytea として送る、`[]uuid.UUID` の encode、`now()` と `clock_timestamp()` |
 
 ## 想定しているトピック
 
