@@ -182,7 +182,6 @@ jobs:
             TZ=Asia/Tokyo
             SUPABASE_JWKS_URL=${{ secrets.SUPABASE_JWKS_URL }}
             ALLOWED_USER_IDS=${{ secrets.ALLOWED_USER_IDS }}
-            VISION_PROJECT_ID=${{ secrets.GCP_PROJECT_ID }}
             R2_ACCOUNT_ID=${{ secrets.R2_ACCOUNT_ID }}
             R2_BUCKET=${{ secrets.R2_BUCKET }}
             MEAL_AGENT_JOB=projects/${{ secrets.GCP_PROJECT_ID }}/locations/${{ secrets.GCP_REGION }}/jobs/${{ env.MEAL_AGENT_JOB }}

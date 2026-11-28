@@ -79,7 +79,7 @@ func (s *stubManualTargets) DeleteEntry(_ context.Context, id uuid.UUID) error {
 func manualServer(mt *stubManualTargets, p *stubPlan, se *stubSeries, m *stubMeals) http.Handler {
 	srv := handler.New(stubPinger{}, &stubExercises{}, &stubWorkouts{},
 		&stubTemplates{}, &stubSync{}, &stubTransfer{}, &stubBody{}, m, p, se,
-		&stubMealSets{}, &stubContests{}, &stubBlood{}, &stubEstimator{}, &stubPhotos{}, &stubBlobs{})
+		&stubMealSets{}, &stubContests{}, &stubBlood{}, &stubPhotos{}, &stubBlobs{})
 
 	return handler.NewRouter(srv.WithManualTargets(mt))
 }

@@ -63,7 +63,7 @@ func foodServer(f *stubFoodItems) http.Handler {
 	srv := handler.New(stubPinger{}, &stubExercises{}, &stubWorkouts{},
 		&stubTemplates{}, &stubSync{}, &stubTransfer{}, &stubBody{}, &stubMeals{},
 		&stubPlan{}, &stubSeries{}, &stubMealSets{}, &stubContests{}, &stubBlood{},
-		&stubEstimator{}, &stubPhotos{}, &stubBlobs{})
+		&stubPhotos{}, &stubBlobs{})
 
 	return handler.NewRouter(srv.WithFoodItems(f))
 }

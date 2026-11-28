@@ -68,7 +68,7 @@ func photoServer(p *stubPhotos, b *stubBlobs) http.Handler {
 	return handler.NewRouter(handler.New(stubPinger{}, &stubExercises{}, &stubWorkouts{},
 		&stubTemplates{}, &stubSync{}, &stubTransfer{}, &stubBody{}, &stubMeals{},
 		&stubPlan{}, &stubSeries{}, &stubMealSets{}, &stubContests{}, &stubBlood{},
-		&stubEstimator{}, p, b))
+		p, b))
 }
 
 func photoRow(pose openapi.PhotoPose, key string) repository.PhotoRow {

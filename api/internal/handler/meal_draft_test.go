@@ -96,7 +96,7 @@ func draftServer(d *stubMealDrafts, b *stubBlobs, u *stubUploader, l *stubLaunch
 	srv := handler.New(stubPinger{}, &stubExercises{}, &stubWorkouts{},
 		&stubTemplates{}, &stubSync{}, &stubTransfer{}, &stubBody{}, &stubMeals{},
 		&stubPlan{}, &stubSeries{}, &stubMealSets{}, &stubContests{}, &stubBlood{},
-		&stubEstimator{}, &stubPhotos{}, b)
+		&stubPhotos{}, b)
 
 	return handler.NewRouter(srv.WithMealDrafts(d, u, l))
 }
