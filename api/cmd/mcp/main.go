@@ -3,10 +3,14 @@
 // stdio で話す。手元でしか動かさないので認証は無い。
 //
 //	claude mcp add physique -- /path/to/mcp
+//
+// -agent を付けると、食事の推定エージェント用の道具だけを出す（ADR-0019）。
+// 推定のジョブ（cmd/mealagent）が起動する。記録と任意の SQL は出さない。
 package main
 
 import (
 	"context"
+	"flag"
 	"log/slog"
 	"os"
 	"os/signal"
@@ -31,6 +35,9 @@ func main() {
 }
 
 func run() error {
+	agent := flag.Bool("agent", false, "食事の推定エージェント用の道具だけを出す")
+	flag.Parse()
+
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
 
@@ -45,6 +52,15 @@ func run() error {
 		return err
 	}
 	defer pool.Close()
+
+	if *agent {
+		slog.Info("推定エージェント用の MCP サーバを開始")
+
+		return mcpserver.NewMealAgent(mcpserver.AgentDeps{
+			Drafts:     repository.NewMealDraft(pool.DB()),
+			ChainMenus: repository.NewChainMenu(pool.DB()),
+		}).Run(ctx, &mcp.StdioTransport{})
+	}
 
 	srv := mcpserver.New(mcpserver.Deps{
 		Exercises: repository.NewExercise(pool.DB()),
