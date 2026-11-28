@@ -21,16 +21,19 @@ final class MealDraftTests: XCTestCase {
         XCTAssertTrue(open.isHittable, "押せる位置にあること")
         open.tap()
 
-        // シミュレータにはカメラが無いので、開いてもカメラは出ない
+        // UI テストではカメラを自動で開かない（iOS 26 のシミュレータにはカメラがある）
         let stub = app.buttons["draftStubPhoto"]
         XCTAssertTrue(stub.waitForExistence(timeout: UITimeout.normal), "テスト用の写真の口が出ること")
         stub.tap()
+        // 1枚目を足すとサムネイルの行が現れてレイアウトが動く。止まってから押す
+        waitUntilHittable(stub)
         stub.tap()
 
         // **聞いていなければ誘う。** 押したら権限を聞いて店名が出る
         let places = app.buttons["enableDraftPlaces"]
         XCTAssertTrue(places.waitForExistence(timeout: UITimeout.normal), "店の候補を誘うこと")
-        XCTAssertTrue(places.isHittable, "押せる位置にあること")
+        // 写真を足した直後はレイアウトが動いていて、押しても届かないことがある
+        waitUntilHittable(places)
         places.tap()
         XCTAssertTrue(app.staticTexts["draftPlaces"].waitForExistence(timeout: UITimeout.normal), "店名が出ること")
 
@@ -106,7 +109,8 @@ final class MealDraftTests: XCTestCase {
         XCTAssertTrue(discard.isHittable, "押せる位置にあること")
         discard.tap()
 
-        let sure = app.buttons["confirmDiscardDraft"]
+        // **iOS 26 の confirmationDialog は同じボタンが2つ見つかる。** firstMatch で取る
+        let sure = app.buttons["confirmDiscardDraft"].firstMatch
         XCTAssertTrue(sure.waitForExistence(timeout: UITimeout.normal), "確かめる口が出ること")
         sure.tap()
 
@@ -143,6 +147,13 @@ final class MealDraftTests: XCTestCase {
         XCTAssertTrue(open.waitForExistence(timeout: UITimeout.slow), "確認待ちの口が出ること")
         XCTAssertTrue(open.isHittable, "押せる位置にあること")
         open.tap()
+    }
+
+    /// アニメーションが終わって押せるようになるまで待つ
+    private func waitUntilHittable(_ element: XCUIElement, timeout: TimeInterval = UITimeout.normal) {
+        let hittable = NSPredicate(format: "isHittable == true")
+        let expectation = XCTNSPredicateExpectation(predicate: hittable, object: element)
+        XCTAssertEqual(XCTWaiter().wait(for: [expectation], timeout: timeout), .completed, "押せる状態になること")
     }
 
     /// Form の下の方にある要素まで送る

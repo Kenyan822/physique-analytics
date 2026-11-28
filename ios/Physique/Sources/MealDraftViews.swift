@@ -29,6 +29,15 @@ struct MealDraftComposeSheet: View {
         self.onSent = onSent
     }
 
+    /// UI テスト中か。`UITestSupport` は DEBUG にしか無いので、Release では常に false
+    private var isUITesting: Bool {
+        #if DEBUG
+        UITestSupport.isActive
+        #else
+        false
+        #endif
+    }
+
     var body: some View {
         NavigationStack {
             Form {
@@ -86,7 +95,10 @@ struct MealDraftComposeSheet: View {
         .task {
             composer.startLookingUpPlaces()
             // 開いた瞬間に1回だけ。閉じたカメラをまた開かない
-            if opensCamera, cameraIsAvailable, !didOpenCamera {
+            //
+            // **UI テストでは開かない。** iOS 26 のシミュレータにはカメラがあり、開くと
+            // システムのカメラ画面がフォームを覆って操作できなくなる
+            if opensCamera, cameraIsAvailable, !didOpenCamera, !isUITesting {
                 didOpenCamera = true
                 capturing = true
             }
