@@ -222,8 +222,8 @@ private struct Thumbnail: View {
 struct MealDraftListSheet: View {
     let api: APIClient
     @Bindable var drafts: MealDraftsModel
-    /// 記録した。呼ぶ側が食事の一覧を取り直す
-    let onConfirmed: () -> Void
+    /// 記録した食事を渡す。呼ぶ側が記録した日を開いて取り直す
+    let onConfirmed: ([Meal]) -> Void
     /// 推定に失敗したものを手入力に回す
     let onManual: () -> Void
     @Environment(\.dismiss) private var dismiss
@@ -264,7 +264,7 @@ struct MealDraftListSheet: View {
                         onClose: { confirmed in
                             drafts.didClose(id)
                             path.removeAll()
-                            if confirmed { onConfirmed() }
+                            if !confirmed.isEmpty { onConfirmed(confirmed) }
                         },
                         onManual: {
                             drafts.didClose(id)
@@ -352,15 +352,15 @@ private struct StatusBadge: View {
 struct MealDraftDetailView: View {
     @State private var model: MealDraftDetailModel
     private let onUpdate: (MealAgentDraft) -> Void
-    /// 記録した（true）か破棄した（false）
-    private let onClose: (Bool) -> Void
+    /// 記録した食事を渡す。**破棄したときは空**
+    private let onClose: ([Meal]) -> Void
     private let onManual: () -> Void
     @State private var confirmingDiscard = false
 
     init(
         api: APIClient, draft: MealAgentDraft,
         onUpdate: @escaping (MealAgentDraft) -> Void,
-        onClose: @escaping (Bool) -> Void,
+        onClose: @escaping ([Meal]) -> Void,
         onManual: @escaping () -> Void
     ) {
         _model = State(initialValue: MealDraftDetailModel(api: api, draft: draft))
@@ -402,7 +402,7 @@ struct MealDraftDetailView: View {
             // **記録するはツールバーに置く。** 数字を直している最中も押せる（#202）
             ToolbarItem(placement: .confirmationAction) {
                 Button("記録する") {
-                    Task { if await model.confirm() { onClose(true) } }
+                    Task { if await model.confirm() { onClose(model.confirmed) } }
                 }
                 .bold()
                 .disabled(!model.canConfirm)
@@ -411,7 +411,7 @@ struct MealDraftDetailView: View {
         }
         .confirmationDialog("この下書きを破棄する", isPresented: $confirmingDiscard, titleVisibility: .visible) {
             Button("破棄する", role: .destructive) {
-                Task { if await model.discard() { onClose(false) } }
+                Task { if await model.discard() { onClose([]) } }
             }
             .accessibilityIdentifier("confirmDiscardDraft")
         }

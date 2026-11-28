@@ -195,6 +195,8 @@ private final class StubTransport: HTTPTransport, @unchecked Sendable {
                 meal["id"] = UUID().uuidString.lowercased()
                 meal["date"] = JST.dateString()
                 meal["at"] = "12:30"
+                // 区分はサーバが時刻から決める（12:30 は昼食）
+                meal["slot"] = "昼食"
                 meal["source"] = "ai_estimated"
                 meal.removeValue(forKey: "options")
                 meals.append(meal)

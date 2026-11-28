@@ -160,3 +160,27 @@ struct MealTotals: Sendable, Equatable {
         )
     }
 }
+
+/// 下書きから記録したあとに、どの日を開いて何と出すか（N-06）。
+///
+/// **記録されるのは写真の撮影日で、今開いている日とは限らない。** 確認待ちから
+/// 消えるだけだと「消えた」「登録されていない」と受け取られた。
+struct DraftRecordedNotice: Equatable, Sendable {
+    let date: String
+    let message: String
+
+    /// 1つの下書きの品目は同じ日に入るので、日付は先頭のものを見る。
+    /// **区分は揃っているときだけ出す。** 混ざっていたらどれか1つを言うと嘘になる
+    init?(meals: [Meal]) {
+        guard let first = meals.first else { return nil }
+
+        date = first.date
+        let day = JST.monthDayString(from: date)
+        let slots = Set(meals.filter { $0.date == first.date }.map(\.slot))
+        if slots.count == 1, let slot = slots.first ?? nil {
+            message = "\(day) の\(slot.rawValue)に記録しました"
+        } else {
+            message = "\(day) に記録しました"
+        }
+    }
+}

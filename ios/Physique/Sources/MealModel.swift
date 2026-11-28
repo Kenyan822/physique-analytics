@@ -621,6 +621,31 @@ final class MealModel {
         undoableDraft = nil
     }
 
+    // MARK: - 下書きから記録した（N-06 / ADR-0019）
+
+    /// 「11/25 の朝食に記録しました」。**数秒で消す**のは画面の側
+    private(set) var recordedNotice: String?
+
+    /// 確認待ちから記録した。**記録した日を開き、どこに入ったかを一言出す。**
+    ///
+    /// 日付が変わるときは読み込まない。画面の `.task(id: date)` が読むので、
+    /// ここでも読むと2回になる（日付の行き来と同じ）。同じ日なら日付が
+    /// 変わらず画面は読み直さないので、ここで読む
+    func didConfirmDraft(_ meals: [Meal]) async {
+        guard let notice = DraftRecordedNotice(meals: meals) else { return }
+
+        recordedNotice = notice.message
+        if notice.date == date {
+            await load()
+        } else {
+            goTo(notice.date)
+        }
+    }
+
+    func clearRecordedNotice() {
+        recordedNotice = nil
+    }
+
     func record() async {
         guard !draft.isEmpty else { return }
         errorMessage = nil

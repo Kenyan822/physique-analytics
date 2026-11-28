@@ -85,6 +85,9 @@ struct MealView: View {
                     .accessibilityIdentifier("mealChart")
                 }
             }
+            // **Form に行を足さない**（#202）。上に重ねるだけなので、
+            // 記録ボタンの位置は変わらない
+            .overlay(alignment: .top) { recordedNotice }
             .dismissesKeyboardOnTap()
             .keyboardFocusBar(
                 focus: $focus, order: Field.allCases,
@@ -126,8 +129,13 @@ struct MealView: View {
             .sheet(isPresented: $showingDrafts) {
                 MealDraftListSheet(
                     api: api, drafts: drafts,
-                    // 記録した日が今開いている日とは限らないが、取り直して損は無い
-                    onConfirmed: { Task { await model.load() } },
+                    // **記録した日は写真の撮影日で、今開いている日とは限らない。**
+                    // 一覧から消えるだけだと「消えた」と受け取られたので、
+                    // 閉じてその日を開き、どこに入ったかを一言出す
+                    onConfirmed: { meals in
+                        showingDrafts = false
+                        Task { await model.didConfirmDraft(meals) }
+                    },
                     onManual: {
                         showingDrafts = false
                         focus = .protein
@@ -140,6 +148,30 @@ struct MealView: View {
                 guard phase == .active else { return }
                 Task { await drafts.refresh() }
             }
+        }
+    }
+
+    /// 下書きから記録した日を一言出す（N-06）。**数秒で消える。**
+    ///
+    /// 下の行を押せなくしない。読むだけなのでタップは素通しにする
+    @ViewBuilder
+    private var recordedNotice: some View {
+        if let notice = model.recordedNotice {
+            Text(notice)
+                .font(.callout.bold())
+                .padding(.horizontal, 14).padding(.vertical, 8)
+                .background(.regularMaterial, in: Capsule())
+                .shadow(radius: 2)
+                .padding(.top, 4)
+                .allowsHitTesting(false)
+                .transition(.move(edge: .top).combined(with: .opacity))
+                .accessibilityIdentifier("draftRecordedNotice")
+                // 出ている間だけ数える。別の文に変わったら数え直す
+                .task(id: notice) {
+                    try? await Task.sleep(for: .seconds(4))
+                    guard !Task.isCancelled else { return }
+                    withAnimation { model.clearRecordedNotice() }
+                }
         }
     }
 

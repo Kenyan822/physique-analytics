@@ -70,10 +70,15 @@ final class MealDraftTests: XCTestCase {
         XCTAssertTrue(confirm.isHittable, "キーボードが出ていても記録できること")
         confirm.tap()
 
-        XCTAssertFalse(
-            app.buttons["mealDraftRow.proposed"].waitForExistence(timeout: 3),
-            "記録したら一覧から消えること"
-        )
+        // **消えるだけにしない。** 記録した日（写真の撮影日）を開いて一言出す。
+        // スタブは今日の日付で記録する
+        let notice = app.staticTexts["draftRecordedNotice"]
+        XCTAssertTrue(notice.waitForExistence(timeout: UITimeout.normal), "記録した日が出ること")
+        XCTAssertEqual(notice.label, "\(todayMonthDay()) の昼食に記録しました")
+        XCTAssertFalse(app.buttons["confirmDraft"].exists, "確認待ちは閉じていること")
+        let recorded = app.staticTexts.matching(NSPredicate(format: "label BEGINSWITH %@", "からあげ定食")).firstMatch
+        XCTAssertTrue(recorded.waitForExistence(timeout: UITimeout.normal),
+                      "記録した食事が食事の画面に出ること")
     }
 
     /// 文章で直す。**送ったら「推定中」が出ること**
@@ -162,6 +167,15 @@ final class MealDraftTests: XCTestCase {
     }
 
     // MARK: -
+
+    /// 今日の `11/28`。**JST で数える**（スタブは JST の今日で記録する）
+    private func todayMonthDay() -> String {
+        var cal = Calendar(identifier: .gregorian)
+        cal.timeZone = TimeZone(identifier: "Asia/Tokyo")!
+        let c = cal.dateComponents([.month, .day], from: Date())
+
+        return "\(c.month!)/\(c.day!)"
+    }
 
     private func openList() {
         let open = app.buttons["openMealDrafts"]
