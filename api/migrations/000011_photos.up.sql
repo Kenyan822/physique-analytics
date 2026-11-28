@@ -5,7 +5,7 @@
 -- 取り出すたびに DB の帯域を使う。
 --
 -- 3年計画において**写真は最終的に最も価値の高いデータ**になる
--- （docs/02-データモデル.md）。体重が横ばいでも見た目が変わるフェーズが
+-- （docs/03-architecture/02-data-model.md）。体重が横ばいでも見た目が変わるフェーズが
 -- 必ず来るため、そのとき数値だけでは進捗が見えない。
 
 create table body_photos (
@@ -21,7 +21,7 @@ create table body_photos (
   byte_size   bigint      not null check (byte_size > 0),
 
   -- 撮影条件を残す。**条件を固定しないと比較が成立しない**
-  -- （docs/02-データモデル.md）
+  -- （docs/03-architecture/02-data-model.md）
   note        text        check (note is null or length(note) <= 500),
 
   created_at  timestamptz not null default now(),

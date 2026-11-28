@@ -92,7 +92,7 @@ type Summary struct {
 // TaperInsight は周囲長から出す指標（要件 A-11）。
 //
 // **体組成計とは独立した推定なので、両者が同方向に動けば信頼度が上がる**
-// （docs/03-分析ロジック.md 分析2）。
+// （docs/02-requirements/02-analytics-rules.md 分析2）。
 type TaperInsight struct {
 	Date openapi_types.Date
 	// NavyBodyfatPct は海軍式の推定。出せなければ nil

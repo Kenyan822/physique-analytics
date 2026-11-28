@@ -3,7 +3,7 @@ package analytics
 import "math"
 
 // 摂取量とマクロ栄養素の目標（要件 A-02 / A-03）。
-// 仕様は docs/03-分析ロジック.md の「分析1」と「分析5（摂取の下限）」。
+// 仕様は docs/02-requirements/02-analytics-rules.md の「分析1」と「分析5（摂取の下限）」。
 
 const (
 	// FloorKcalPerKg は摂取量の下限（体重×kcal）。

@@ -2,7 +2,7 @@ package analytics
 
 import "math"
 
-// 停滞検知（要件 A-07）。仕様は docs/03-分析ロジック.md の「分析5」。
+// 停滞検知（要件 A-07）。仕様は docs/02-requirements/02-analytics-rules.md の「分析5」。
 //
 // **閾値を先に決めておくことが目的。** 感覚で判断すると、水分変動を
 // 停滞と誤認して早すぎる対処をする。
@@ -156,7 +156,7 @@ func DetectStalls(in StallInput) []Detection {
 
 // appendStrength は e1RM の傾きを見る。
 //
-// **期待される傾きがフェーズで違う**（docs/03-分析ロジック.md 分析3）。
+// **期待される傾きがフェーズで違う**（docs/02-requirements/02-analytics-rules.md 分析3）。
 // 増量期は +0.3〜+1.0kg/週、減量期は -0.1〜0kg/週。同じ閾値で見ると、
 // 増量中に横ばいでも見逃し、減量中に少し落ちただけで騒ぐことになる。
 func appendStrength(out []Detection, in StallInput) []Detection {
@@ -183,7 +183,7 @@ func appendStrength(out []Detection, in StallInput) []Detection {
 // appendWeightPlateau は体重が動いていない状態を分類する。
 //
 // **摂取が安定しているかで結論が変わる。** ばらついているなら、
-// 代謝適応ではなく記録漏れを先に疑う（docs/03-分析ロジック.md）。
+// 代謝適応ではなく記録漏れを先に疑う（docs/02-requirements/02-analytics-rules.md）。
 func appendWeightPlateau(out []Detection, in StallInput) []Detection {
 	if in.WeightSlopeKgWeek == nil || math.Abs(in.GoalKgPerWeek) < MeaningfulGoalKgWeek {
 		return out

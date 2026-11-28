@@ -4,7 +4,7 @@
 // 移植の検証基準として残してあり、出力が一致することを受け入れ条件にしている。
 // 式を変えるときは両方を同時に変える。
 //
-// 仕様は docs/03-分析ロジック.md。
+// 仕様は docs/02-requirements/02-analytics-rules.md。
 package analytics
 
 import "math"

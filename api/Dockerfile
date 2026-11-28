@@ -21,7 +21,7 @@ RUN --mount=type=cache,target=/go/pkg/mod \
 
 # --- runtime -------------------------------------------------------------
 # distroless: シェルもパッケージマネージャも入っていない。
-# 侵入されても実行できるものがほぼ無い状態にする（docs/06-技術選定.md）。
+# 侵入されても実行できるものがほぼ無い状態にする（docs/03-architecture/04-tech-stack.md）。
 FROM gcr.io/distroless/static-debian12:nonroot
 
 # TLS で Supabase / R2 に出ていくのに必要。distroless/static には同梱されている

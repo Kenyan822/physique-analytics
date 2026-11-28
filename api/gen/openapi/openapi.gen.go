@@ -903,7 +903,7 @@ type Meal struct {
 	// Slot 省くと `at` から導出される
 	Slot *MealSlot `json:"slot,omitempty"`
 
-	// Source 手入力か AI 推定か（docs/02-データモデル.md）。
+	// Source 手入力か AI 推定か（docs/03-architecture/02-data-model.md）。
 	// 推定値の比率が高い週は、体重トレンドとの整合が取れない可能性があるため
 	// 分析の確度を下げて扱う。
 	//
@@ -1022,7 +1022,7 @@ type MealInput struct {
 	// Slot 省くと `at` から導出される
 	Slot *MealSlot `json:"slot,omitempty"`
 
-	// Source 手入力か AI 推定か（docs/02-データモデル.md）。
+	// Source 手入力か AI 推定か（docs/03-architecture/02-data-model.md）。
 	// 推定値の比率が高い週は、体重トレンドとの整合が取れない可能性があるため
 	// 分析の確度を下げて扱う。
 	//
@@ -1103,7 +1103,7 @@ type MealSetItem struct {
 // MealSlot defines model for MealSlot.
 type MealSlot string
 
-// MealSource 手入力か AI 推定か（docs/02-データモデル.md）。
+// MealSource 手入力か AI 推定か（docs/03-architecture/02-data-model.md）。
 // 推定値の比率が高い週は、体重トレンドとの整合が取れない可能性があるため
 // 分析の確度を下げて扱う。
 //

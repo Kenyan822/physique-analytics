@@ -1,7 +1,7 @@
 -- 食事の記録（要件 N-01 / N-02 / N-04）。
 --
 -- **食品マスタを持たない。** 記録時に名前と PFC を直接入れ、過去の記録が
--- そのまま候補になる（docs/01-要件定義.md §4.3）。マスタ登録という別作業を
+-- そのまま候補になる（docs/02-requirements/01-overview.md §4.3）。マスタ登録という別作業を
 -- 挟むと記録の摩擦が増え、続かない。
 --
 -- 正規化しないので name は自由入力。表記ゆれは候補の並びが分かれるだけで、
@@ -24,7 +24,7 @@ create table meals (
   fat_g       numeric(6,1) check (fat_g >= 0 and fat_g <= 1000),
   carb_g      numeric(6,1) check (carb_g >= 0 and carb_g <= 2000),
 
-  -- **手入力か AI 推定かを残す**（docs/02-データモデル.md）。
+  -- **手入力か AI 推定かを残す**（docs/03-architecture/02-data-model.md）。
   -- 推定値の比率が高い週は、体重トレンドとの整合が取れない可能性があり、
   -- 分析の確度を下げて扱う必要がある
   source      text        not null default 'manual'

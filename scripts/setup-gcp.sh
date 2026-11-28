@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# GCP のセットアップ。docs/07-セットアップ.md §2 を実行可能にしたもの。
+# GCP のセットアップ。docs/00-onboarding.md §2 を実行可能にしたもの。
 #
 #   gcloud auth login --account <個人アカウント>
 #   ./scripts/setup-gcp.sh
@@ -101,7 +101,7 @@ done
 
 # --- 6. Workload Identity -------------------------------------------------
 # サービスアカウントキー（JSON）を発行しない。漏れたら失効させるまで悪用できるため。
-# GitHub の OIDC トークンで都度短命の認証情報を得る（docs/05-インフラ設計.md §6）
+# GitHub の OIDC トークンで都度短命の認証情報を得る（docs/03-architecture/03-infrastructure.md §6）
 log "Workload Identity"
 if gcloud iam workload-identity-pools describe github --location=global >/dev/null 2>&1; then
   skip "pool: github"
@@ -167,7 +167,7 @@ cat <<EOS
 GitHub Secrets に登録済み: WIF_PROVIDER / WIF_SERVICE_ACCOUNT / GCP_PROJECT_ID / GCP_REGION
 
 次にやること:
-  1. Supabase のプロジェクトを作る（docs/07-セットアップ.md §1）
+  1. Supabase のプロジェクトを作る（docs/00-onboarding.md §1）
   2. 接続文字列を Secret Manager に入れる:
        gcloud secrets create supabase-pooler-url --replication-policy=automatic
        printf '%s' '<接続文字列>' | gcloud secrets versions add supabase-pooler-url --data-file=-

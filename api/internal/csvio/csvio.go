@@ -2,7 +2,7 @@
 //
 // スキーマは data/sample/*.csv と一致させる。**ここがずれると
 // 検証基準（reference/analysis/）に食わせられなくなる**（ADR-0011）し、
-// 長期バックアップの正でもある（docs/05-インフラ設計.md §7）。
+// 長期バックアップの正でもある（docs/03-architecture/03-infrastructure.md §7）。
 package csvio
 
 import (

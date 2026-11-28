@@ -1,17 +1,17 @@
 # physique-analytics
 
 3年計画の肉体改造を支えるデータ基盤。トレーニング・栄養・体組成を統合して分析する。
-全体像は [README.md](README.md)、設計判断は [docs/adr/](docs/adr/) を参照。
+全体像は [README.md](README.md)、設計判断は [docs/06-adr/](docs/06-adr/) を参照。
 
 ## 絶対に守ること
 
-- **`private/` の中身をコミットしない。** 個人の体組成・身体写真・血液検査結果が入っている（[ADR-0002](docs/adr/0002-separate-personal-data.md)）
+- **`private/` の中身をコミットしない。** 個人の体組成・身体写真・血液検査結果が入っている（[ADR-0002](docs/06-adr/0002-separate-personal-data.md)）
 - **個人の実数値を public 側に書かない。** 身長・体重・体脂肪率・挙上重量をコードやドキュメントにハードコードしない。設定は `private/config.json` から読み、公開用の例は `config.example.json` の値を使う
 - 実データが必要な作業は `private/config.json` / `private/data/` を参照する。サンプルは `data/sample/`
 
 ## Go を書いたら学びを記録する
 
-**このプロジェクトは Go の学習を兼ねている**（[ADR-0006](docs/adr/0006-go-backend.md)）。Go のコードを書いた・変更したときは、学んだことを `docs/go/` に記録する。
+**このプロジェクトは Go の学習を兼ねている**（[ADR-0006](docs/06-adr/0006-go-backend.md)）。Go のコードを書いた・変更したときは、学んだことを `docs/04-development/go/` に記録する。
 
 ### 記録する対象
 
@@ -26,16 +26,16 @@
 
 | | 置き場所 | 公開 |
 |---|---|---|
-| **Go の実装で学んだこと** | `docs/go/<トピック>.md` | **する**（ポートフォリオの一部） |
-| **Swift / iOS の実装で学んだこと** | `docs/swift/<トピック>.md` | **する**（同上） |
+| **Go の実装で学んだこと** | `docs/04-development/go/<トピック>.md` | **する**（ポートフォリオの一部） |
+| **Swift / iOS の実装で学んだこと** | `docs/04-development/swift/<トピック>.md` | **する**（同上） |
 | **サービス・概念の理解メモ**（Sentry とは何か、等） | `private/learning/<トピック>.md` | しない |
 
-Swift も同じ扱いにする（[docs/swift/README.md](docs/swift/README.md)）。
+Swift も同じ扱いにする（[docs/04-development/swift/README.md](docs/04-development/swift/README.md)）。
 索引は各 README の表に追加する。
 
 ### 書き方
 
-`docs/go/<トピック>.md` に追記する。トピックが無ければ新規作成し、[docs/go/README.md](docs/go/README.md) の索引に追加する。
+`docs/04-development/go/<トピック>.md` に追記する。トピックが無ければ新規作成し、[docs/04-development/go/README.md](docs/04-development/go/README.md) の索引に追加する。
 
 エントリは2種類。内容に応じて使い分ける。
 
@@ -117,7 +117,7 @@ b := append(a[:1], 4)   // a も [1 4 3] に変わる
 | UI の見た目・文言 | 任意 |
 | **iOS で「押せるか」** | **必須**（下記） |
 
-分析ロジックは仕様が [docs/03-分析ロジック.md](docs/03-分析ロジック.md) に明文化されているため、**仕様がそのままテストケースになる**。TDD が最も機能する領域。
+分析ロジックは仕様が [docs/02-requirements/02-analytics-rules.md](docs/02-requirements/02-analytics-rules.md) に明文化されているため、**仕様がそのままテストケースになる**。TDD が最も機能する領域。
 
 UI の見た目や文言のテストは費用対効果が低いため必須としない。
 
@@ -133,7 +133,7 @@ cd ios && xcodebuild test -project Physique.xcodeproj -scheme Physique \
 ```
 
 **操作の入口になるボタンを足したら、`PhysiqueUITests` に1本足す。**
-`isHittable` を見る。書き方は [docs/swift/testing.md](docs/swift/testing.md)。
+`isHittable` を見る。書き方は [docs/04-development/swift/testing.md](docs/04-development/swift/testing.md)。
 
 対象を広げない。1本15〜60秒かかる。**ロジックは `swift test` が見ている**ので、
 ここで見るのは「届くか」だけ。
@@ -164,12 +164,12 @@ func TestE1RM(t *testing.T) {
 }
 ```
 
-移植時は **Phase 0 の Python 実装（`reference/analysis/tests/`）のテストケースを先に Go へ書き写す**。これがそのまま Red になり、[ADR-0011](docs/adr/0011-go-analytics.md) の「出力が一致すること」という受け入れ条件を満たす手順になる。
+移植時は **Phase 0 の Python 実装（`reference/analysis/tests/`）のテストケースを先に Go へ書き写す**。これがそのまま Red になり、[ADR-0011](docs/06-adr/0011-go-analytics.md) の「出力が一致すること」という受け入れ条件を満たす手順になる。
 
 ## 開発フロー
 
 - `main` に直接コミットしない。ブランチを切る（`feat/T-01-workout-logging`）
-- ブランチ名には**要件ID**を含める（[docs/01-要件定義.md](docs/01-要件定義.md) の T-01 / N-02 / A-14 など）
+- ブランチ名には**要件ID**を含める（[docs/02-requirements/01-overview.md](docs/02-requirements/01-overview.md) の T-01 / N-02 / A-14 など）
 - Conventional Commits（説明文は日本語）: `feat(api): セット記録のエンドポイントを追加`
 - 1 PR = 1つの変更。差分が300行を超えたら分割を検討する
 - 詳細は [CONTRIBUTING.md](CONTRIBUTING.md)
@@ -258,7 +258,7 @@ gh pr merge --squash --delete-branch
 
 **クライアントが新しい値や新しい呼び出しを送る変更は、サーバを先にマージ・デプロイする。**
 
-[ADR-0016](docs/adr/0016-auto-migrate-on-deploy.md) は「API ↔ スキーマ」の順序を自動化しているが、
+[ADR-0016](docs/06-adr/0016-auto-migrate-on-deploy.md) は「API ↔ スキーマ」の順序を自動化しているが、
 **「iOS ↔ API」の順序は誰も見ていない。**
 
 実際に踏んだ（[#263](https://github.com/Kenyan822/physique-analytics/issues/263)）: iOS が `source: "rough"` を送る変更を先に実機へ出し、
@@ -281,7 +281,7 @@ gh pr merge --squash --delete-branch
 | ケース | 理由 |
 |---|---|
 | **CI が赤い** | 原因を調べて報告する。CI を無視してマージしない |
-| **戻せないマイグレーションを含む** | 列・テーブルの削除、データが落ちる型変更。**マージすると `deploy-api` が自動適用する**（[ADR-0016](docs/adr/0016-auto-migrate-on-deploy.md)）ので、無人で流れたあと戻せない。**足すだけのマイグレーション（テーブル追加・列追加）は報告不要** |
+| **戻せないマイグレーションを含む** | 列・テーブルの削除、データが落ちる型変更。**マージすると `deploy-api` が自動適用する**（[ADR-0016](docs/06-adr/0016-auto-migrate-on-deploy.md)）ので、無人で流れたあと戻せない。**足すだけのマイグレーション（テーブル追加・列追加）は報告不要** |
 | **ADR を追加・変更した** | 設計判断なので、内容の合意を取る |
 | **`infra/` を変更した** | `terraform apply` が必要になる |
 | **`private/` に関わる変更** | 個人データの扱いが変わる |
@@ -291,11 +291,11 @@ gh pr merge --squash --delete-branch
 
 ### 設計判断は ADR に残す
 
-トレードオフのある決定、覆すコストの高い決定は `docs/adr/` に記録する。**全ての決定に書くわけではない**（自明な選択や簡単に覆せる決定には書かない）。判断基準は [docs/adr/README.md](docs/adr/README.md)。
+トレードオフのある決定、覆すコストの高い決定は `docs/06-adr/` に記録する。**全ての決定に書くわけではない**（自明な選択や簡単に覆せる決定には書かない）。判断基準は [docs/06-adr/README.md](docs/06-adr/README.md)。
 
 ## スキーマ変更の手順
 
-型は `openapi.yaml` が唯一の正（[ADR-0007](docs/adr/0007-openapi-schema-driven.md)）。**Go / TypeScript / Swift の型を手で書かない。**
+型は `openapi.yaml` が唯一の正（[ADR-0007](docs/06-adr/0007-openapi-schema-driven.md)）。**Go / TypeScript / Swift の型を手で書かない。**
 
 1. `openapi.yaml` を編集
 2. コード生成を実行（Go: `cd api && go generate ./...` / TS: `cd web && pnpm gen`。Swift は Phase 2）
@@ -342,7 +342,7 @@ cd web && pnpm typecheck
 cd api && go generate ./...                    # openapi.yaml → gen/openapi/
 cd api && go test ./... -race -cover
 cd api && go test ./internal/analytics -run TestE1RM -v   # 単一テスト
-cd api && golangci-lint run ./...              # CI と同じ版を使う（docs/go/toolchain.md）
+cd api && golangci-lint run ./...              # CI と同じ版を使う（docs/04-development/go/toolchain.md）
 
 # API をローカルで起動（先に docker compose up -d が必要）
 cd api && DATABASE_URL='postgres://physique:dev@localhost:5432/physique?sslmode=disable' go run ./cmd/server
@@ -376,14 +376,14 @@ cd reference && python3 analysis/analyze.py
 
 | ディレクトリ | 内容 |
 |---|---|
-| `api/` | Go。API サーバ・MCP サーバー・**分析ロジックの正**（[ADR-0011](docs/adr/0011-go-analytics.md)） |
+| `api/` | Go。API サーバ・MCP サーバー・**分析ロジックの正**（[ADR-0011](docs/06-adr/0011-go-analytics.md)） |
 | `web/` | Next.js。入力と最小限のサマリ表示 |
 | `ios/` | Swift。ジムでの高速入力と HealthKit 連携 |
 | `reference/analysis/` | Phase 0 プロトタイプ（Python）。**Go 移植の検証基準**。本番経路からは外れている |
-| `docs/` | 要件・データモデル・分析ロジック・アーキテクチャ・インフラ |
-| `docs/adr/` | 設計判断の記録 |
-| `docs/go/` | **Go の学び**（公開する。上記ルール） |
-| `docs/swift/` | **Swift / iOS の学びと仕組み**（公開する） |
+| `docs/` | ドキュメント。**入口は [docs/README.md](docs/README.md)**（pj-create と同じ構成。置き場所と書き方の約束はそこ） |
+| `docs/06-adr/` | 設計判断の記録 |
+| `docs/04-development/go/` | **Go の学び**（公開する。上記ルール） |
+| `docs/04-development/swift/` | **Swift / iOS の学びと仕組み**（公開する） |
 | `private/learning/` | **個人の学習メモ**（公開しない）。サービスや概念の理解用 |
-| `infra/` | Terraform。**シークレットの値は state に入れない**（[ADR-0012](docs/adr/0012-terraform.md)） |
+| `infra/` | Terraform。**シークレットの値は state に入れない**（[ADR-0012](docs/06-adr/0012-terraform.md)） |
 | `private/` | 個人データ。`.gitignore` |

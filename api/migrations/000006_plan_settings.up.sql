@@ -36,7 +36,7 @@ create index plan_phases_period_idx on plan_phases (starts_on, ends_on);
 -- 栄養パラメータ（要件 P-05）。
 --
 -- タンパク質と脂質は体重あたりの係数で持つ。炭水化物は残余なので持たない
--- （docs/03-分析ロジック.md 分析1）。
+-- （docs/02-requirements/02-analytics-rules.md 分析1）。
 --
 -- **小数第2位まで取る。** 脂質 0.85g/kg が numeric(3,1) では 0.9 に丸まり、
 -- 体重72kg で 61.2g が 64.8g になる（炭水化物の残余も 8g ずれる）。
@@ -60,7 +60,7 @@ create table nutrition_settings (
 -- 部位別の MEV/MRV（要件 P-05）。
 --
 -- 一括の 10-20 では判定できない。肩は3分割、背中は広背筋/僧帽筋に分けており、
--- 間接刺激の多い部位は直接種目の基準を下げる（docs/03-分析ロジック.md 分析4）。
+-- 間接刺激の多い部位は直接種目の基準を下げる（docs/02-requirements/02-analytics-rules.md 分析4）。
 create table volume_ranges (
   muscle_group text        primary key,
   mev          integer     not null check (mev >= 0 and mev <= 50),
