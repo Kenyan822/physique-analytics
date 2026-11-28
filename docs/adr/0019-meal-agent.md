@@ -51,18 +51,28 @@ Web から読んだ内容に指示が埋め込まれていても、書き込め�
 ### 2. 実行は Claude Code のヘッドレス実行（`claude -p`）。認証はサブスクリプションのトークン
 
 ```
-claude -p <指示> --output-format json --json-schema <提案の型>
-       --mcp-config <physique MCP> --allowedTools Read WebSearch WebFetch mcp__physique__…
+claude -p <下書きの事実> --output-format json --json-schema <提案の型>
+       --system-prompt <役割と判断の基準>
+       --tools Read,WebSearch,WebFetch --permission-mode dontAsk
+       --strict-mcp-config --mcp-config <physique-mcp -agent>
 ```
 
 - 構造化出力（`--json-schema`）で提案を受け取る
-- 返ってくる `session_id` を下書きに保存し、文章での修正は `--resume` で続きから再開する。
-  写真の読み直しや成分表の再取得が要らない
+- **組み込みの道具は Read・WebSearch・WebFetch だけ。** Bash・Edit・Write は存在しない状態で動かす
+- MCP は `physique-mcp -agent`。**記録（`log_meal`）と任意の SQL（`query`）をそもそも登録しない。**
+  `--allowedTools` で禁じるより確実
 - 認証は `claude setup-token` で発行した長期トークン（`CLAUDE_CODE_OAUTH_TOKEN`）。
-  API キーの従量課金を増やさない（決定 2026-11-28）
+  API キーの従量課金を増やさない（決定 2026-11-28）。`--bare` は OAuth を読まないので使えない
 
-実行場所は **Cloud Run Jobs**。API が下書きを作ったら、その下書きの ID を引数にジョブを起動する。
-API 本体のイメージ（distroless）には Node と Claude Code を入れない。
+**修正のときも最初から推定し直す。** 当初は `session_id` を保存して `--resume` で続きから
+再開するつもりだったが、Claude Code はセッションをローカルのファイルに持ち、Cloud Run Jobs は
+実行のたびに新しいコンテナで起動するので残らない。代わりに写真・すべてのメッセージ・前回の提案を
+毎回渡す。成分表は保存済みなので Web を見に行かずに済み、2026-11-28 の検証では
+1回目 48 秒 → 修正（「大盛りにした」）7 秒だった。
+
+実行場所は **Cloud Run Jobs**。ジョブは下書きを指定せず、**推定待ちを全部片付けて終わる。**
+起動に失敗しても次に起動したジョブが拾う。落ちたジョブの残り（推定中のまま 15 分）も拾い直す。
+API 本体のイメージ（distroless）には Claude Code を入れない（glibc が要るため、ジョブだけ Debian にする）。
 
 ### 3. 非同期にする。下書きを1件の単位にする
 
@@ -94,6 +104,9 @@ API 本体のイメージ（distroless）には Node と Claude Code を入れ�
 ADR-0008 は保存対象を身体写真に限っていた。食事の写真も R2 の別の接頭辞（`meals/`）に置く。
 iOS は送信前に縮小しているので（`ImageDownscale`）、1枚あたり数百 KB に収まる。
 
+**受け付ける形式は jpeg / png / webp / gif。** Claude が読めない HEIC を受け付けると、
+推定の段階で黙って失敗する。
+
 ### 6. `source` は `ai_estimated` のまま。下書きへの参照で出所を残す
 
 新しい `source` の値は足さない。足すと「サーバ → iOS」の出す順の制約が増えるだけで、
@@ -121,6 +134,8 @@ iOS は送信前に縮小しているので（`ImageDownscale`）、1枚あた�
 
 - **結果が出るまで約1分かかる。** iOS は無料の Personal Team で署名しており、リモートのプッシュ通知が
   使えない。当面はアプリを開いたときに確認待ちの一覧を出す
-- **サブスクリプションの利用枠を Claude Code の普段使いと共有する。** 1食あたり1〜8ターン程度
-- **動く部品が増える**（Cloud Run Jobs、Node + Claude Code のイメージ、トークンのシークレット）
+- **サブスクリプションの利用枠を Claude Code の普段使いと共有する。** 成分表を取りに行く回で8ターン前後、
+  保存済みの表で済む回は数ターン
+- **動く部品が増える**（Cloud Run Jobs、Claude Code のイメージ、トークンのシークレット）。
+  Claude Code の版はイメージで固定し、上げるときは e2e テスト（`internal/mealagent/e2e_test.go`）を通す
 - エージェントの判断は毎回少しずつ違いうる。修正文の記録で精度を追う
