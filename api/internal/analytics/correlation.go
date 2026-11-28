@@ -2,7 +2,7 @@ package analytics
 
 import "math"
 
-// 相関分析（要件 A-12）。仕様は docs/03-分析ロジック.md の「分析6」。
+// 相関分析（要件 A-12）。仕様は docs/02-requirements/02-analytics-rules.md の「分析6」。
 //
 // **一般論ではなく個人の反応を知るのが目的。** 「睡眠6時間未満だった翌日の
 // e1RM は平均でどれくらい落ちるか」は人によって違う。

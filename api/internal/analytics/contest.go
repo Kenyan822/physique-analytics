@@ -3,7 +3,7 @@ package analytics
 import "time"
 
 // 大会までのカウントダウンと必要ペース（要件 A-10 / P-04）。
-// 仕様は docs/03-分析ロジック.md の週次レポート 1.5 節。
+// 仕様は docs/02-requirements/02-analytics-rules.md の週次レポート 1.5 節。
 
 // SafePacePctPerWeek は減量ペースの安全域（体重に対する%/週）。
 //

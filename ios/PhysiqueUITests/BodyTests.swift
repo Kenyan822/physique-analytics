@@ -10,7 +10,7 @@ final class BodyTests: XCTestCase {
         app.launchArguments = ["-uiTesting"]
         app.launch()
 
-        // **タブは identifier を持たない。** label で引く（docs/swift/testing.md）
+        // **タブは identifier を持たない。** label で引く（docs/04-development/swift/testing.md）
         let tab = app.tabBars.buttons["体組成"]
         XCTAssertTrue(tab.waitForExistence(timeout: UITimeout.slow), "体組成タブが出ること")
         tab.tap()

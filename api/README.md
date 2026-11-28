@@ -3,7 +3,7 @@
 physique-analytics の API サーバ（Go）。
 
 型は [`../openapi.yaml`](../openapi.yaml) が唯一の正で、このディレクトリの `gen/` はそこからの生成物
-（[ADR-0007](../docs/adr/0007-openapi-schema-driven.md)）。**手で型を書かない。**
+（[ADR-0007](../docs/06-adr/0007-openapi-schema-driven.md)）。**手で型を書かない。**
 
 ## 構成
 
@@ -14,11 +14,11 @@ physique-analytics の API サーバ（Go）。
 | `internal/config/` | 環境変数 → 設定 |
 | `internal/database/` | Postgres 接続（pgxpool） |
 | `internal/handler/` | `openapi.StrictServerInterface` の実装 |
-| `internal/timeutil/` | JST 固定（[ADR-0013](../docs/adr/0013-timezone.md)） |
-| `internal/analytics/` | 分析ロジック（[ADR-0011](../docs/adr/0011-go-analytics.md)）。純粋関数だけ |
+| `internal/timeutil/` | JST 固定（[ADR-0013](../docs/06-adr/0013-timezone-jst.md)） |
+| `internal/analytics/` | 分析ロジック（[ADR-0011](../docs/06-adr/0011-go-analytics.md)）。純粋関数だけ |
 | `internal/csvio/` | CSV の読み書き。`data/sample/*.csv` とスキーマを一致させる |
 | `internal/auth/` | Supabase の JWT 検証（ES256 / JWKS） |
-| `internal/mcpserver/` | MCP のツール（[ADR-0010](../docs/adr/0010-mcp-over-analysis-ui.md)） |
+| `internal/mcpserver/` | MCP のツール（[ADR-0010](../docs/06-adr/0010-mcp-over-analysis-ui.md)） |
 | `gen/openapi/` | openapi.yaml からの生成物。編集しない |
 | `migrations/` | golang-migrate の SQL |
 
@@ -44,7 +44,7 @@ curl -s localhost:8080/health
 | `PORT` | `8080` | Cloud Run が注入する |
 | `DATABASE_MAX_CONNS` | `5` | 1インスタンスが張る接続数の上限 |
 | `SUPABASE_JWKS_URL` | （必須） | JWT 検証用の公開鍵。`https://<ref>.supabase.co/auth/v1/.well-known/jwks.json` |
-| `ALLOWED_USER_IDS` | 空 | 通す `auth.users.id`（カンマ区切り）。**空だと `/health` 以外すべて 401**（[docs/05-インフラ設計.md §8.1](../docs/05-インフラ設計.md)） |
+| `ALLOWED_USER_IDS` | 空 | 通す `auth.users.id`（カンマ区切り）。**空だと `/health` 以外すべて 401**（[docs/03-architecture/03-infrastructure.md §8.1](../docs/03-architecture/03-infrastructure.md)） |
 | `AUTH_DISABLED` | `false` | `true` で認証を切る。**ローカル開発専用** |
 
 ## コード生成
@@ -66,7 +66,7 @@ go generate ./...
 
 ## MCP サーバ
 
-Claude Code から分析するためのサーバ（[ADR-0010](../docs/adr/0010-mcp-over-analysis-ui.md)）。
+Claude Code から分析するためのサーバ（[ADR-0010](../docs/06-adr/0010-mcp-over-analysis-ui.md)）。
 手元で動かし、DB を直接読む。
 
 ```bash
@@ -91,4 +91,4 @@ claude mcp add physique -s user \
 | `weekly_actions` | **今週のアクション**（要件 A-08）。最終成果物 |
 | `query` | **読み取り専用の SQL**。事前に定義できない分析用 |
 
-使い方は [docs/08-MCP.md](../docs/08-MCP.md)、実装の記録は [docs/go/mcp.md](../docs/go/mcp.md)。
+使い方は [docs/03-architecture/05-mcp.md](../docs/03-architecture/05-mcp.md)、実装の記録は [docs/04-development/go/mcp.md](../docs/04-development/go/mcp.md)。

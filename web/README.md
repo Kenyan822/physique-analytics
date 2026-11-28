@@ -1,11 +1,11 @@
 # web
 
-入力と最小限のサマリ表示（[ADR-0009](../docs/adr/0009-web-first-with-input.md)）。
+入力と最小限のサマリ表示（[ADR-0009](../docs/06-adr/0009-web-first-with-input.md)）。
 **分析UIは作らない** —— 事前に定義できない質問には画面で答えられないため、
-分析は MCP 経由で行う（[ADR-0010](../docs/adr/0010-mcp-over-analysis-ui.md)）。
+分析は MCP 経由で行う（[ADR-0010](../docs/06-adr/0010-mcp-over-analysis-ui.md)）。
 
 型は [`../openapi.yaml`](../openapi.yaml) が唯一の正で、`lib/api/schema.gen.ts` は
-そこからの生成物（[ADR-0007](../docs/adr/0007-openapi-schema-driven.md)）。**手で型を書かない。**
+そこからの生成物（[ADR-0007](../docs/06-adr/0007-openapi-schema-driven.md)）。**手で型を書かない。**
 
 ## 動かす
 
@@ -44,7 +44,7 @@ pnpm dev
 | `/login` | ログイン（Supabase Auth）。**未ログインはここに飛ぶ** | T-22 |
 
 `/log` が本体。`/photos` は保存先（R2）が未設定のあいだ、設定方法を出して
-中身は空になる（[ADR-0008](../docs/adr/0008-r2-photo-storage.md)）。
+中身は空になる（[ADR-0008](../docs/06-adr/0008-r2-photo-storage.md)）。
 
 | 要件 | 内容 |
 |---|---|
@@ -75,7 +75,7 @@ Service Worker により**オフラインの状態で新規に開ける** |
 | `lib/api/client.ts` | API クライアント。生成された型を使う薄い層 |
 | `lib/api/server.ts` | サーバ側専用のクライアント。`server-only` を付けている |
 | `lib/api/schema.gen.ts` | openapi.yaml からの生成物。編集しない |
-| `lib/jst.ts` | JST の日付（[ADR-0013](../docs/adr/0013-timezone-jst.md)） |
+| `lib/jst.ts` | JST の日付（[ADR-0013](../docs/06-adr/0013-timezone-jst.md)） |
 | `lib/offline/` | オフラインの記録キュー（要件 T-07） |
 | `public/sw.js` | Service Worker。オフラインでもページを開けるようにする |
 

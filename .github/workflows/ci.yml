@@ -301,7 +301,7 @@ jobs:
             echo "iOS に関わる変更が無いので UI テストは回さない" >> "$GITHUB_STEP_SUMMARY"
           fi
 
-      # 同梱の Xcode が古いことがある。docs/06-技術選定.md の要求は iOS 26 SDK
+      # 同梱の Xcode が古いことがある。docs/03-architecture/04-tech-stack.md の要求は iOS 26 SDK
       - name: Xcode を選ぶ
         run: sudo xcode-select -s /Applications/Xcode.app
 

@@ -4,7 +4,7 @@
 // 署名付き URL の生成は SigV4 をそのまま使う。
 //
 // 公開URLは作らない。**API が所有者を検証してから短期の署名付きURLを
-// 発行する**（docs/05-インフラ設計.md）。R2 は RLS が使えないため。
+// 発行する**（docs/03-architecture/03-infrastructure.md）。R2 は RLS が使えないため。
 package blobstore
 
 import (

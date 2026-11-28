@@ -22,7 +22,7 @@ func TestMarkdown_節の順序(t *testing.T) {
 
 	md := weekly.Markdown(got, nil)
 
-	// docs/03-分析ロジック.md の「週次レポートの構成」と同じ順序
+	// docs/02-requirements/02-analytics-rules.md の「週次レポートの構成」と同じ順序
 	want := []string{
 		"## 1. 体重トレンド",
 		"## 3. 推定TDEE と 来週の推奨摂取",

@@ -11,7 +11,7 @@ import (
 // GetHealth は DB 接続を含む疎通確認を返す。
 //
 // Supabase Free は7日間アクセスがないとプロジェクトを停止するため、
-// このエンドポイントを定期的に叩いて keepalive を兼ねる（docs/05-インフラ設計 §2.1）。
+// このエンドポイントを定期的に叩いて keepalive を兼ねる（docs/03-architecture/03-infrastructure.md §2.1）。
 // DB まで到達しないと keepalive にならないので、プロセスの生存だけを見る実装にはしない。
 func (s *Server) GetHealth(ctx context.Context, _ openapi.GetHealthRequestObject) (openapi.GetHealthResponseObject, error) {
 	if err := s.db.Ping(ctx); err != nil {

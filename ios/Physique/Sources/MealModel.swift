@@ -167,7 +167,7 @@ final class MealModel {
     // MARK: - よく行く場所（要件 N-08）
 
     /// **緯度経度はここから出ない。** サーバにも送らないし、画面にも出さない
-    /// （[docs/01-要件定義.md §4-C](../../../docs/01-要件定義.md)）
+    /// （[docs/02-requirements/01-overview.md §4-C](../../../docs/02-requirements/01-overview.md)）
     private let location: LocationSource
     private let placeStore: FoodPlaceStore
     private var places: FoodPlaces

@@ -7,7 +7,7 @@
 # **デバイスは自動検出する。** 端末名や UDID をリポジトリに書かないため
 # （公開リポジトリなので、個人の端末が特定できる情報を置かない）。
 #
-# 詳しい流れは docs/swift/dev-flow.md。
+# 詳しい流れは docs/04-development/swift/dev-flow.md。
 set -euo pipefail
 
 BUNDLE_ID="io.github.kenyan822.physique"

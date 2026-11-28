@@ -1,6 +1,6 @@
 # iOS
 
-ジムでの入力に特化したクライアント（[ADR-0009](../docs/adr/0009-web-first-with-input.md)）。
+ジムでの入力に特化したクライアント（[ADR-0009](../docs/06-adr/0009-web-first-with-input.md)）。
 **Web と役割を分ける。** Web は入力も分析もできる汎用クライアントで、
 iOS の存在理由は「ジムでの入力速度」と「HealthKit 連携」。
 
@@ -65,7 +65,7 @@ iPhone の `設定 > 一般 > VPNとデバイス管理` で自分の Apple ID �
 切れたら Xcode から ⌘R で入れ直す。**記録は消えない**（データは Cloud Run の先にある）。
 
 有料の Apple Developer Program（年 $99）に入れば1年になるが、
-[docs/05-インフラ設計.md](../docs/05-インフラ設計.md) の方針では当面申請しない。
+[docs/03-architecture/03-infrastructure.md](../docs/03-architecture/03-infrastructure.md) の方針では当面申請しない。
 
 ### HealthKit はまだ動かない
 
@@ -116,7 +116,7 @@ swift test                 # ロジック。速いので普段はこれ
 ./scripts/device.sh        # 実機にビルドして入れて起動する
 ```
 
-開発の流れ（シミュレータを含む）は [docs/swift/dev-flow.md](../docs/swift/dev-flow.md)。
+開発の流れ（シミュレータを含む）は [docs/04-development/swift/dev-flow.md](../docs/04-development/swift/dev-flow.md)。
 
 UI（`*View.swift` と `PhysiqueApp.swift`）は SPM の対象から外している。
 SwiftUI の iOS 専用 API（`.keyboardType` など）が macOS ビルドで落ちるため。

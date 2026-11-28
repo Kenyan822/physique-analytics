@@ -5,7 +5,7 @@ import type { MealEstimate, MealSource } from "@/lib/api/client";
  *
  * `source` を持たせているのは、**推定から来たのか手入力かを記録に残す**ため。
  * 推定値の比率が高い週は体重トレンドとの整合が取れない可能性があり、
- * 分析の確度を下げて扱う（docs/02-データモデル.md）。
+ * 分析の確度を下げて扱う（docs/03-architecture/02-data-model.md）。
  */
 export type Draft = {
   name: string;
