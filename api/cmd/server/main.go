@@ -21,6 +21,7 @@ import (
 	"github.com/Kenyan822/physique-analytics/api/internal/config"
 	"github.com/Kenyan822/physique-analytics/api/internal/database"
 	"github.com/Kenyan822/physique-analytics/api/internal/handler"
+	"github.com/Kenyan822/physique-analytics/api/internal/mealagent"
 	"github.com/Kenyan822/physique-analytics/api/internal/repository"
 	"github.com/Kenyan822/physique-analytics/api/internal/vision"
 )
@@ -87,8 +88,8 @@ func run() error {
 		WithRoutines(repository.NewRoutine(pool.DB())).
 		WithStreaks(repository.NewStreak(pool.DB())).
 		WithDays(repository.NewDay(pool.DB())).
-		// 推定のジョブの起動は #376 で差す。それまで下書きは pending のまま残る
-		WithMealDrafts(repository.NewMealDraft(pool.DB()), r2, nil))
+		// 推定のジョブは任意。未設定なら下書きは推定待ちのまま残る
+		WithMealDrafts(repository.NewMealDraft(pool.DB()), r2, mealAgentLauncher(ctx, cfg)))
 
 	if cfg.AuthDisabled {
 		// ローカル開発専用。本番でこのログが出ていたら設定ミス
@@ -133,6 +134,24 @@ func run() error {
 	shutdownCtx, cancel := context.WithTimeout(context.Background(), 8*time.Second)
 	defer cancel()
 	return srv.Shutdown(shutdownCtx)
+}
+
+// mealAgentLauncher は推定のジョブを起動するものを返す。未設定なら nil（起動しない）。
+//
+// **戻り値を handler.AgentLauncher にする。** *mealagent.CloudRunJob の nil を返すと、
+// インターフェースとしては nil にならず、呼んだ先で落ちる。
+func mealAgentLauncher(ctx context.Context, cfg config.Config) handler.AgentLauncher {
+	if cfg.MealAgentJob == "" {
+		return nil
+	}
+	ts, err := google.DefaultTokenSource(ctx, vertexScope)
+	if err != nil {
+		slog.Warn("ジョブを起動する認証情報が取れない。下書きは推定待ちのまま残る", slog.Any("error", err))
+
+		return nil
+	}
+
+	return mealagent.NewCloudRunJob(cfg.MealAgentJob, oauth2.NewClient(ctx, ts))
 }
 
 // vertexScope は Vertex AI を呼ぶのに要るスコープ。

@@ -52,13 +52,15 @@ type MealDraftPhotoInput struct {
 type MealDraftRecord struct {
 	Draft     openapi.MealDraft
 	PhotoKeys []string
+	// AgentSessionID は前回の推定のセッション。修正文が来たら続きから再開する
+	AgentSessionID *string
 }
 
 // mealDraftSelect は写真とメッセージを JSON で畳んで1行で返す。
 // 1件ごとに3回引かずに済み、一覧も同じ形で取れる。
 const mealDraftSelect = `
 	select d.id, d.date, d.at, d.status, d.place_candidates, d.proposal, d.error,
-	       d.created_at, d.updated_at,
+	       d.created_at, d.updated_at, d.agent_session_id,
 	       coalesce((select json_agg(json_build_object(
 	                   'position', p.position, 'mimeType', p.mime_type, 'key', p.object_key)
 	                   order by p.position)
@@ -268,10 +270,11 @@ func scanMealDraft(row pgx.Row) (MealDraftRecord, error) {
 		d                  openapi.MealDraft
 		status             string
 		proposal           []byte
+		sessionID          *string
 		photosRaw, msgsRaw []byte
 	)
 	err := row.Scan(&d.Id, &d.Date.Time, &d.At, &status, &d.PlaceCandidates, &proposal, &d.Error,
-		&d.CreatedAt, &d.UpdatedAt, &photosRaw, &msgsRaw)
+		&d.CreatedAt, &d.UpdatedAt, &sessionID, &photosRaw, &msgsRaw)
 	if err != nil {
 		return MealDraftRecord{}, err
 	}
@@ -304,5 +307,5 @@ func scanMealDraft(row pgx.Row) (MealDraftRecord, error) {
 		return MealDraftRecord{}, fmt.Errorf("メッセージを読めない: %w", err)
 	}
 
-	return MealDraftRecord{Draft: d, PhotoKeys: keys}, nil
+	return MealDraftRecord{Draft: d, PhotoKeys: keys, AgentSessionID: sessionID}, nil
 }

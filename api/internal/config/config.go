@@ -58,6 +58,11 @@ type Config struct {
 	R2AccessKeyID     string
 	R2SecretAccessKey string
 
+	// MealAgentJob は食事の推定ジョブ（ADR-0019）。projects/<p>/locations/<r>/jobs/<job>。
+	//
+	// **未設定でも起動する。** 下書きは推定待ちのまま残り、手でジョブを回せば片付く。
+	MealAgentJob string
+
 	// AuthDisabled は認証を無効にする。ローカル開発専用。
 	//
 	// **既定で無効にはしない。** JWKS の設定を忘れたときに黙って認証なしで
@@ -117,6 +122,7 @@ func Load(lookup LookupEnv) (Config, error) {
 	cfg.R2Bucket, _ = lookup("R2_BUCKET")
 	cfg.R2AccessKeyID, _ = lookup("R2_ACCESS_KEY_ID")
 	cfg.R2SecretAccessKey, _ = lookup("R2_SECRET_ACCESS_KEY")
+	cfg.MealAgentJob, _ = lookup("MEAL_AGENT_JOB")
 
 	if v, ok := lookup("ALLOWED_USER_IDS"); ok {
 		cfg.AllowedUserIDs = splitList(v)

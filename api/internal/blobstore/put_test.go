@@ -55,3 +55,24 @@ func TestPut_失敗の応答はエラーにする(t *testing.T) {
 		t.Error("403 なのにエラーにならない")
 	}
 }
+
+func TestGet_署名付きURLから取る(t *testing.T) {
+	t.Parallel()
+
+	ts := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Method != http.MethodGet || r.URL.Query().Get("X-Amz-Signature") == "" {
+			w.WriteHeader(http.StatusForbidden)
+
+			return
+		}
+		_, _ = w.Write([]byte("jpeg"))
+	}))
+	t.Cleanup(ts.Close)
+
+	cfg := config()
+	cfg.Endpoint = strings.TrimPrefix(ts.URL, "https://")
+	got, err := blobstore.NewR2(cfg).WithHTTPClient(ts.Client()).Get(t.Context(), "meals/a.jpg")
+	if err != nil || string(got) != "jpeg" {
+		t.Errorf("got = %q, err = %v", got, err)
+	}
+}
