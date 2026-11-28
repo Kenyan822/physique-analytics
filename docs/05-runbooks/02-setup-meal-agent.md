@@ -26,12 +26,14 @@ claude setup-token
 read -rs TOKEN; printf '%s' "$TOKEN" | gcloud secrets create claude-code-oauth-token --data-file=- --project=$P
 unset TOKEN
 
-# 3. 通知の宛先（ntfy のトピック）。推測されない長さにする。トピック名が実質の鍵になる
-printf '%s' "physique-$(openssl rand -hex 12)" | gcloud secrets create ntfy-topic --data-file=- --project=$P
+# 3. 通知（Pushover）。ユーザーキーは pushover.net の右上、トークンは pushover.net/apps/build で作る。
+#    値をコピーしてから実行する（ターミナルに貼らない）
+pbpaste | tr -d ' \r\n' | gcloud secrets create pushover-user  --data-file=- --project=$P
+pbpaste | tr -d ' \r\n' | gcloud secrets create pushover-token --data-file=- --project=$P
 
 # 4. ジョブの実行用サービスアカウント。読めるシークレットを絞る
 gcloud iam service-accounts create physique-meal-agent --project=$P
-for s in supabase-pooler-url r2-access-key-id r2-secret-access-key claude-code-oauth-token ntfy-topic; do
+for s in supabase-pooler-url r2-access-key-id r2-secret-access-key claude-code-oauth-token pushover-user pushover-token; do
   gcloud secrets add-iam-policy-binding $s --project=$P \
     --member=serviceAccount:physique-meal-agent@$P.iam.gserviceaccount.com \
     --role=roles/secretmanager.secretAccessor
@@ -64,15 +66,14 @@ gcloud run jobs add-iam-policy-binding physique-meal-agent --region=$R --project
 
 ## 通知を受け取る
 
-提案ができたら・推定に失敗したら、[ntfy](https://ntfy.sh)（無料の通知アプリ）に届く。
-iPhone に ntfy を入れ、トピックを購読する。
+提案ができたら・推定に失敗したら、[Pushover](https://pushover.net) に届く。iPhone に Pushover を入れてログインしておく
+（30 日の試用のあと、買い切り）。
 
-```bash
-gcloud secrets versions access latest --secret=ntfy-topic --project=$P   # 購読するトピック名
-```
+**通知の本文に食事の中身（品名・kcal・店）は載せない。** 外部のサービスを経由するため。
 
-**通知の本文に食事の中身（品名・kcal・店）は載せない。** ntfy の公開サーバを経由するため。
-トピック名を知っていれば誰でも購読できるので、トピック名を公開の場所に書かない。
+**ntfy の公開サーバは使わない。** 送信元の IP ごとに 1 日 250 通の上限があり、Cloud Run の外向きの IP は
+他の利用者と共有なので、使い切られて届かなかった。無料のアカウントのトークンを付けても、数え方は IP ごとのまま
+だった（2026-11-28 に `/v1/account` で確認）。
 
 ## トークンの更新
 

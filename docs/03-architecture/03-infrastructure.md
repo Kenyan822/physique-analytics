@@ -652,7 +652,7 @@ graph LR
 
 | 置き場所 | 内容 |
 |---|---|
-| **Google Secret Manager** | Supabase 接続文字列（Supavisor / 直接の2種）、Supabase JWT Secret、R2 アクセスキー、**Claude Code の長期トークン**・**ntfy のトピック名**（食事の推定ジョブ）、Sentry DSN |
+| **Google Secret Manager** | Supabase 接続文字列（Supavisor / 直接の2種）、Supabase JWT Secret、R2 アクセスキー、**Claude Code の長期トークン**・**Pushover のキー**（食事の推定ジョブの通知）、Sentry DSN |
 | **GitHub Secrets** | `WIF_PROVIDER`、`WIF_SERVICE_ACCOUNT`、`GCP_PROJECT_ID`、`API_HEALTHZ_URL`、`R2_ACCOUNT_ID`、`R2_BUCKET`、iOS 証明書・プロファイル・App Store Connect API キー |
 | **Vercel 環境変数** | Supabase URL / Anon Key、API のエンドポイント、Sentry DSN |
 | ローカル `.env`（gitignore） | 開発用の値 |
