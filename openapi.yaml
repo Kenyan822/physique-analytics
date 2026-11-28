@@ -812,6 +812,177 @@ paths:
         "400": { $ref: "#/components/responses/BadRequest" }
         "401": { $ref: "#/components/responses/Unauthorized" }
 
+  /v1/meal-drafts:
+    get:
+      operationId: listMealDrafts
+      tags: [nutrition]
+      summary: 確認待ちの下書きの一覧
+      description: |
+        要件 N-06 / ADR-0019。記録も破棄もしていない下書き（pending / running /
+        proposed / failed）を新しい順に返す。**プッシュ通知が使えない**ので、
+        アプリを開いたときにこれで確認待ちを出す。
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [items]
+                properties:
+                  items:
+                    type: array
+                    items: { $ref: "#/components/schemas/MealDraft" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+    post:
+      operationId: createMealDraft
+      tags: [nutrition]
+      summary: 写真と一言から下書きを作る
+      description: |
+        要件 N-06 / ADR-0019。作った時点でエージェントの推定が始まり、
+        **約1分後に** `status: proposed` になる。待たずに閉じてよい。
+
+        **写真は API を経由させる**（`/v1/photos` の署名付きURLと違う）。
+        端末で縮小済み（1枚数百 KB）なので負担は小さく、1回の送信で
+        「写真の無い下書き」ができない。
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              required: [photos]
+              properties:
+                photos:
+                  type: array
+                  minItems: 1
+                  maxItems: 8
+                  items: { type: string, format: binary }
+                  description: jpeg / png / webp / heic。送った順が写真の番号になる
+                takenAt:
+                  type: string
+                  format: date-time
+                  description: 食べた時刻。写真の EXIF から取る。省くと受信時刻
+                places:
+                  type: array
+                  maxItems: 10
+                  items: { type: string, maxLength: 100 }
+                  description: |
+                    周辺の店の候補（近い順）。**店名だけ。緯度経度は送らない**（N-08）
+                note:
+                  type: string
+                  maxLength: 1000
+                  description: 一言（「大盛り」「半分残した」）。省いてよい
+      responses:
+        "201":
+          description: 作成
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/MealDraft" }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "422": { $ref: "#/components/responses/ValidationFailed" }
+        "503": { $ref: "#/components/responses/ServiceUnavailable" }
+
+  /v1/meal-drafts/{draftId}:
+    parameters:
+      - $ref: "#/components/parameters/DraftId"
+    get:
+      operationId: getMealDraft
+      tags: [nutrition]
+      summary: 下書きの詳細
+      description: 写真には短期の署名付きURLを添える（ADR-0008）
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/MealDraft" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "404": { $ref: "#/components/responses/NotFound" }
+    delete:
+      operationId: discardMealDraft
+      tags: [nutrition]
+      summary: 下書きを破棄する
+      description: 行は消さず `discarded` にする。推定がどこで外れたかを後から見られるように
+      responses:
+        "204": { description: 破棄 }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409": { $ref: "#/components/responses/Conflict" }
+
+  /v1/meal-drafts/{draftId}/messages:
+    parameters:
+      - $ref: "#/components/parameters/DraftId"
+    post:
+      operationId: addMealDraftMessage
+      tags: [nutrition]
+      summary: 一言・修正を足して推定し直す
+      description: |
+        「並じゃなくて大盛り」「半分残した」のような文章で直す。
+        **撮影時の一言と区別しない。** どちらもエージェントへの追加情報で、
+        足すと `pending` に戻り、続きから推定し直す。
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [body]
+              properties:
+                body: { type: string, minLength: 1, maxLength: 1000 }
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/MealDraft" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409": { $ref: "#/components/responses/Conflict" }
+        "422": { $ref: "#/components/responses/ValidationFailed" }
+
+  /v1/meal-drafts/{draftId}/confirm:
+    parameters:
+      - $ref: "#/components/parameters/DraftId"
+    post:
+      operationId: confirmMealDraft
+      tags: [nutrition]
+      summary: 提案を確定して記録する
+      description: |
+        `items` を meals に記録する（`source: ai_estimated`、`draftId` つき）。
+        日付と時刻は下書きのもの。**提案の値をそのまま送ってもよいし、直してから
+        送ってもよい。** 直した差分は提案と記録を比べれば分かる。
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [items]
+              properties:
+                items:
+                  type: array
+                  minItems: 1
+                  maxItems: 20
+                  items: { $ref: "#/components/schemas/MealDraftItem" }
+      responses:
+        "200":
+          description: 記録した食事
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [items]
+                properties:
+                  items:
+                    type: array
+                    items: { $ref: "#/components/schemas/Meal" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409": { $ref: "#/components/responses/Conflict" }
+        "422": { $ref: "#/components/responses/ValidationFailed" }
+
   /v1/food-items:
     get:
       operationId: listFoodItems
@@ -1771,6 +1942,11 @@ components:
       schema: { type: string, format: uuid }
     TemplateId:
       name: templateId
+      in: path
+      required: true
+      schema: { type: string, format: uuid }
+    DraftId:
+      name: draftId
       in: path
       required: true
       schema: { type: string, format: uuid }
@@ -2804,6 +2980,110 @@ components:
           allOf:
             - $ref: "#/components/schemas/MealSource"
           description: 常に ai_estimated。記録するときもこれを保つ
+
+    MealDraftStatus:
+      type: string
+      description: |
+        pending: 推定待ち / running: 推定中 / proposed: 確認待ち / failed: 推定に失敗 /
+        confirmed: 記録済み / discarded: 破棄
+      enum: [pending, running, proposed, failed, confirmed, discarded]
+      x-enum-varnames: [MealDraftStatusPending, MealDraftStatusRunning, MealDraftStatusProposed, MealDraftStatusFailed, MealDraftStatusConfirmed, MealDraftStatusDiscarded]
+
+    MealDraftItem:
+      type: object
+      required: [name]
+      properties:
+        name: { type: string, minLength: 1, maxLength: 200 }
+        qty: { type: [string, "null"], maxLength: 50 }
+        kcal: { type: [integer, "null"], minimum: 0, maximum: 10000 }
+        proteinG: { type: [number, "null"], minimum: 0, maximum: 1000 }
+        fatG: { type: [number, "null"], minimum: 0, maximum: 1000 }
+        carbG: { type: [number, "null"], minimum: 0, maximum: 2000 }
+        options:
+          type: array
+          items: { type: string }
+          description: 反映したオプション（「大盛り」「生卵」）。記録には残らない
+
+    MealDraftPhotoRole:
+      type: string
+      description: エージェントが付けた写真の役割
+      enum: [dish, leftover, receipt, label, menu, other]
+      x-enum-varnames: [RoleDish, RoleLeftover, RoleReceipt, RoleLabel, RoleMenu, RoleOther]
+
+    MealProposal:
+      type: object
+      required: [items, photos, summary]
+      description: エージェントの提案。**記録されていない**
+      properties:
+        place:
+          type: [string, "null"]
+          description: 特定した店
+        items:
+          type: array
+          items: { $ref: "#/components/schemas/MealDraftItem" }
+        photos:
+          type: array
+          description: 写真ごとの解釈。外れていれば利用者がその場で気付ける
+          items:
+            type: object
+            required: [position, role, reading]
+            properties:
+              position: { type: integer }
+              role: { $ref: "#/components/schemas/MealDraftPhotoRole" }
+              reading: { type: string, description: 読み取った内容 }
+        summary: { type: string, description: 根拠。どの表のどの行を使ったか }
+        sources:
+          type: array
+          items: { type: string }
+          description: 参照した成分表の URL
+        confidence:
+          type: string
+          enum: [high, medium, low]
+          x-enum-varnames: [ConfidenceHigh, ConfidenceMedium, ConfidenceLow]
+
+    MealDraftPhoto:
+      type: object
+      required: [position, mimeType]
+      properties:
+        position: { type: integer }
+        mimeType: { type: string }
+        url:
+          type: [string, "null"]
+          description: 短期の署名付きURL（ADR-0008）
+
+    MealDraftMessage:
+      type: object
+      required: [body, createdAt]
+      properties:
+        body: { type: string }
+        createdAt: { type: string, format: date-time }
+
+    MealDraft:
+      type: object
+      required: [id, date, status, placeCandidates, photos, messages, createdAt, updatedAt]
+      properties:
+        id: { type: string, format: uuid }
+        date: { type: string, format: date }
+        at:
+          type: [string, "null"]
+          pattern: "^([01][0-9]|2[0-3]):[0-5][0-9]$"
+        status: { $ref: "#/components/schemas/MealDraftStatus" }
+        placeCandidates:
+          type: array
+          items: { type: string }
+        proposal:
+          oneOf:
+            - $ref: "#/components/schemas/MealProposal"
+            - type: "null"
+        error: { type: [string, "null"] }
+        photos:
+          type: array
+          items: { $ref: "#/components/schemas/MealDraftPhoto" }
+        messages:
+          type: array
+          items: { $ref: "#/components/schemas/MealDraftMessage" }
+        createdAt: { type: string, format: date-time }
+        updatedAt: { type: string, format: date-time }
 
     PhotoPose:
       type: string

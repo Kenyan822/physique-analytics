@@ -41,6 +41,87 @@ func (e DailyTargetsTargetSource) Valid() bool {
 	}
 }
 
+// Defines values for MealDraftPhotoRole.
+const (
+	RoleDish     MealDraftPhotoRole = "dish"
+	RoleLabel    MealDraftPhotoRole = "label"
+	RoleLeftover MealDraftPhotoRole = "leftover"
+	RoleMenu     MealDraftPhotoRole = "menu"
+	RoleOther    MealDraftPhotoRole = "other"
+	RoleReceipt  MealDraftPhotoRole = "receipt"
+)
+
+// Valid indicates whether the value is a known member of the MealDraftPhotoRole enum.
+func (e MealDraftPhotoRole) Valid() bool {
+	switch e {
+	case RoleDish:
+		return true
+	case RoleLabel:
+		return true
+	case RoleLeftover:
+		return true
+	case RoleMenu:
+		return true
+	case RoleOther:
+		return true
+	case RoleReceipt:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for MealDraftStatus.
+const (
+	MealDraftStatusConfirmed MealDraftStatus = "confirmed"
+	MealDraftStatusDiscarded MealDraftStatus = "discarded"
+	MealDraftStatusFailed    MealDraftStatus = "failed"
+	MealDraftStatusPending   MealDraftStatus = "pending"
+	MealDraftStatusProposed  MealDraftStatus = "proposed"
+	MealDraftStatusRunning   MealDraftStatus = "running"
+)
+
+// Valid indicates whether the value is a known member of the MealDraftStatus enum.
+func (e MealDraftStatus) Valid() bool {
+	switch e {
+	case MealDraftStatusConfirmed:
+		return true
+	case MealDraftStatusDiscarded:
+		return true
+	case MealDraftStatusFailed:
+		return true
+	case MealDraftStatusPending:
+		return true
+	case MealDraftStatusProposed:
+		return true
+	case MealDraftStatusRunning:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for MealProposalConfidence.
+const (
+	ConfidenceHigh   MealProposalConfidence = "high"
+	ConfidenceLow    MealProposalConfidence = "low"
+	ConfidenceMedium MealProposalConfidence = "medium"
+)
+
+// Valid indicates whether the value is a known member of the MealProposalConfidence enum.
+func (e MealProposalConfidence) Valid() bool {
+	switch e {
+	case ConfidenceHigh:
+		return true
+	case ConfidenceLow:
+		return true
+	case ConfidenceMedium:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for MealSlot.
 const (
 	Breakfast MealSlot = "朝食"
@@ -836,6 +917,59 @@ type Meal struct {
 	UpdatedAt time.Time `json:"updatedAt"`
 }
 
+// MealDraft defines model for MealDraft.
+type MealDraft struct {
+	At              *string            `json:"at,omitempty"`
+	CreatedAt       time.Time          `json:"createdAt"`
+	Date            openapi_types.Date `json:"date"`
+	Error           *string            `json:"error,omitempty"`
+	Id              openapi_types.UUID `json:"id"`
+	Messages        []MealDraftMessage `json:"messages"`
+	Photos          []MealDraftPhoto   `json:"photos"`
+	PlaceCandidates []string           `json:"placeCandidates"`
+	Proposal        *MealProposal      `json:"proposal,omitempty"`
+
+	// Status pending: 推定待ち / running: 推定中 / proposed: 確認待ち / failed: 推定に失敗 /
+	// confirmed: 記録済み / discarded: 破棄
+	Status    MealDraftStatus `json:"status"`
+	UpdatedAt time.Time       `json:"updatedAt"`
+}
+
+// MealDraftItem defines model for MealDraftItem.
+type MealDraftItem struct {
+	CarbG *float32 `json:"carbG,omitempty"`
+	FatG  *float32 `json:"fatG,omitempty"`
+	Kcal  *int     `json:"kcal,omitempty"`
+	Name  string   `json:"name"`
+
+	// Options 反映したオプション（「大盛り」「生卵」）。記録には残らない
+	Options  *[]string `json:"options,omitempty"`
+	ProteinG *float32  `json:"proteinG,omitempty"`
+	Qty      *string   `json:"qty,omitempty"`
+}
+
+// MealDraftMessage defines model for MealDraftMessage.
+type MealDraftMessage struct {
+	Body      string    `json:"body"`
+	CreatedAt time.Time `json:"createdAt"`
+}
+
+// MealDraftPhoto defines model for MealDraftPhoto.
+type MealDraftPhoto struct {
+	MimeType string `json:"mimeType"`
+	Position int    `json:"position"`
+
+	// Url 短期の署名付きURL（ADR-0008）
+	Url *string `json:"url,omitempty"`
+}
+
+// MealDraftPhotoRole エージェントが付けた写真の役割
+type MealDraftPhotoRole string
+
+// MealDraftStatus pending: 推定待ち / running: 推定中 / proposed: 確認待ち / failed: 推定に失敗 /
+// confirmed: 記録済み / discarded: 破棄
+type MealDraftStatus string
+
 // MealEstimate 写真からの推定結果。**そのまま保存されていない。**
 // 編集してから POST /v1/meals で記録する。
 type MealEstimate struct {
@@ -899,6 +1033,35 @@ type MealInput struct {
 	Source    *MealSource `json:"source,omitempty"`
 	UpdatedAt *time.Time  `json:"updatedAt,omitempty"`
 }
+
+// MealProposal エージェントの提案。**記録されていない**
+type MealProposal struct {
+	Confidence *MealProposalConfidence `json:"confidence,omitempty"`
+	Items      []MealDraftItem         `json:"items"`
+
+	// Photos 写真ごとの解釈。外れていれば利用者がその場で気付ける
+	Photos []struct {
+		Position int `json:"position"`
+
+		// Reading 読み取った内容
+		Reading string `json:"reading"`
+
+		// Role エージェントが付けた写真の役割
+		Role MealDraftPhotoRole `json:"role"`
+	} `json:"photos"`
+
+	// Place 特定した店
+	Place *string `json:"place,omitempty"`
+
+	// Sources 参照した成分表の URL
+	Sources *[]string `json:"sources,omitempty"`
+
+	// Summary 根拠。どの表のどの行を使ったか
+	Summary string `json:"summary"`
+}
+
+// MealProposalConfidence defines model for MealProposal.Confidence.
+type MealProposalConfidence string
 
 // MealSet defines model for MealSet.
 type MealSet struct {
@@ -1341,6 +1504,9 @@ type DateFrom = openapi_types.Date
 // DateTo defines model for DateTo.
 type DateTo = openapi_types.Date
 
+// DraftId defines model for DraftId.
+type DraftId = openapi_types.UUID
+
 // ExerciseId defines model for ExerciseId.
 type ExerciseId = openapi_types.UUID
 
@@ -1435,6 +1601,31 @@ type ImportCsvMultipartBodyOnDuplicate string
 
 // ImportCsvMultipartBodyResource defines parameters for ImportCsv.
 type ImportCsvMultipartBodyResource string
+
+// CreateMealDraftMultipartBody defines parameters for CreateMealDraft.
+type CreateMealDraftMultipartBody struct {
+	// Note 一言（「大盛り」「半分残した」）。省いてよい
+	Note *string `json:"note,omitempty"`
+
+	// Photos jpeg / png / webp / heic。送った順が写真の番号になる
+	Photos []openapi_types.File `json:"photos"`
+
+	// Places 周辺の店の候補（近い順）。**店名だけ。緯度経度は送らない**（N-08）
+	Places *[]string `json:"places,omitempty"`
+
+	// TakenAt 食べた時刻。写真の EXIF から取る。省くと受信時刻
+	TakenAt *time.Time `json:"takenAt,omitempty"`
+}
+
+// ConfirmMealDraftJSONBody defines parameters for ConfirmMealDraft.
+type ConfirmMealDraftJSONBody struct {
+	Items []MealDraftItem `json:"items"`
+}
+
+// AddMealDraftMessageJSONBody defines parameters for AddMealDraftMessage.
+type AddMealDraftMessageJSONBody struct {
+	Body string `json:"body"`
+}
 
 // ApplyMealSetJSONBody defines parameters for ApplyMealSet.
 type ApplyMealSetJSONBody struct {
@@ -1583,6 +1774,15 @@ type UpdateFoodItemJSONRequestBody = FoodItemInput
 // ImportCsvMultipartRequestBody defines body for ImportCsv for multipart/form-data ContentType.
 type ImportCsvMultipartRequestBody ImportCsvMultipartBody
 
+// CreateMealDraftMultipartRequestBody defines body for CreateMealDraft for multipart/form-data ContentType.
+type CreateMealDraftMultipartRequestBody CreateMealDraftMultipartBody
+
+// ConfirmMealDraftJSONRequestBody defines body for ConfirmMealDraft for application/json ContentType.
+type ConfirmMealDraftJSONRequestBody ConfirmMealDraftJSONBody
+
+// AddMealDraftMessageJSONRequestBody defines body for AddMealDraftMessage for application/json ContentType.
+type AddMealDraftMessageJSONRequestBody AddMealDraftMessageJSONBody
+
 // CreateMealSetJSONRequestBody defines body for CreateMealSet for application/json ContentType.
 type CreateMealSetJSONRequestBody = MealSetInput
 
@@ -1729,6 +1929,24 @@ type ServerInterface interface {
 	// ImportCsv CSV インポート
 	// (POST /v1/import/csv)
 	ImportCsv(w http.ResponseWriter, r *http.Request)
+	// ListMealDrafts 確認待ちの下書きの一覧
+	// (GET /v1/meal-drafts)
+	ListMealDrafts(w http.ResponseWriter, r *http.Request)
+	// CreateMealDraft 写真と一言から下書きを作る
+	// (POST /v1/meal-drafts)
+	CreateMealDraft(w http.ResponseWriter, r *http.Request)
+	// DiscardMealDraft 下書きを破棄する
+	// (DELETE /v1/meal-drafts/{draftId})
+	DiscardMealDraft(w http.ResponseWriter, r *http.Request, draftId DraftId)
+	// GetMealDraft 下書きの詳細
+	// (GET /v1/meal-drafts/{draftId})
+	GetMealDraft(w http.ResponseWriter, r *http.Request, draftId DraftId)
+	// ConfirmMealDraft 提案を確定して記録する
+	// (POST /v1/meal-drafts/{draftId}/confirm)
+	ConfirmMealDraft(w http.ResponseWriter, r *http.Request, draftId DraftId)
+	// AddMealDraftMessage 一言・修正を足して推定し直す
+	// (POST /v1/meal-drafts/{draftId}/messages)
+	AddMealDraftMessage(w http.ResponseWriter, r *http.Request, draftId DraftId)
 	// ListMealSets 食事セットの一覧
 	// (GET /v1/meal-sets)
 	ListMealSets(w http.ResponseWriter, r *http.Request)
@@ -2568,6 +2786,138 @@ func (siw *ServerInterfaceWrapper) ImportCsv(w http.ResponseWriter, r *http.Requ
 
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		siw.Handler.ImportCsv(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// ListMealDrafts operation middleware
+func (siw *ServerInterfaceWrapper) ListMealDrafts(w http.ResponseWriter, r *http.Request) {
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ListMealDrafts(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// CreateMealDraft operation middleware
+func (siw *ServerInterfaceWrapper) CreateMealDraft(w http.ResponseWriter, r *http.Request) {
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.CreateMealDraft(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// DiscardMealDraft operation middleware
+func (siw *ServerInterfaceWrapper) DiscardMealDraft(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "draftId" -------------
+	var draftId DraftId
+
+	err = runtime.BindStyledParameterWithOptions("simple", "draftId", r.PathValue("draftId"), &draftId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "draftId", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.DiscardMealDraft(w, r, draftId)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// GetMealDraft operation middleware
+func (siw *ServerInterfaceWrapper) GetMealDraft(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "draftId" -------------
+	var draftId DraftId
+
+	err = runtime.BindStyledParameterWithOptions("simple", "draftId", r.PathValue("draftId"), &draftId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "draftId", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.GetMealDraft(w, r, draftId)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// ConfirmMealDraft operation middleware
+func (siw *ServerInterfaceWrapper) ConfirmMealDraft(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "draftId" -------------
+	var draftId DraftId
+
+	err = runtime.BindStyledParameterWithOptions("simple", "draftId", r.PathValue("draftId"), &draftId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "draftId", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ConfirmMealDraft(w, r, draftId)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// AddMealDraftMessage operation middleware
+func (siw *ServerInterfaceWrapper) AddMealDraftMessage(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "draftId" -------------
+	var draftId DraftId
+
+	err = runtime.BindStyledParameterWithOptions("simple", "draftId", r.PathValue("draftId"), &draftId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "draftId", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.AddMealDraftMessage(w, r, draftId)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -3929,6 +4279,12 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v1/meals/estimate", wrapper.EstimateMeal)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/meals/suggestions", wrapper.ListMealSuggestions)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v1/meals/copy", wrapper.CopyMeals)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/meal-drafts", wrapper.ListMealDrafts)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v1/meal-drafts", wrapper.CreateMealDraft)
+	m.HandleFunc(http.MethodDelete+" "+options.BaseURL+"/v1/meal-drafts/{draftId}", wrapper.DiscardMealDraft)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/meal-drafts/{draftId}", wrapper.GetMealDraft)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v1/meal-drafts/{draftId}/messages", wrapper.AddMealDraftMessage)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v1/meal-drafts/{draftId}/confirm", wrapper.ConfirmMealDraft)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/food-items", wrapper.ListFoodItems)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v1/food-items", wrapper.CreateFoodItem)
 	m.HandleFunc(http.MethodDelete+" "+options.BaseURL+"/v1/food-items/{foodItemId}", wrapper.DeleteFoodItem)
@@ -5397,6 +5753,425 @@ type ImportCsv422ApplicationProblemPlusJSONResponse struct {
 }
 
 func (response ImportCsv422ApplicationProblemPlusJSONResponse) VisitImportCsvResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(422)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListMealDraftsRequestObject struct {
+}
+
+type ListMealDraftsResponseObject interface {
+	VisitListMealDraftsResponse(w http.ResponseWriter) error
+}
+
+type ListMealDrafts200JSONResponse struct {
+	Items []MealDraft `json:"items"`
+}
+
+func (response ListMealDrafts200JSONResponse) VisitListMealDraftsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListMealDrafts401ApplicationProblemPlusJSONResponse struct {
+	UnauthorizedApplicationProblemPlusJSONResponse
+}
+
+func (response ListMealDrafts401ApplicationProblemPlusJSONResponse) VisitListMealDraftsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CreateMealDraftRequestObject struct {
+	Body *multipart.Reader
+}
+
+type CreateMealDraftResponseObject interface {
+	VisitCreateMealDraftResponse(w http.ResponseWriter) error
+}
+
+type CreateMealDraft201JSONResponse MealDraft
+
+func (response CreateMealDraft201JSONResponse) VisitCreateMealDraftResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(201)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CreateMealDraft400ApplicationProblemPlusJSONResponse struct {
+	BadRequestApplicationProblemPlusJSONResponse
+}
+
+func (response CreateMealDraft400ApplicationProblemPlusJSONResponse) VisitCreateMealDraftResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CreateMealDraft401ApplicationProblemPlusJSONResponse struct {
+	UnauthorizedApplicationProblemPlusJSONResponse
+}
+
+func (response CreateMealDraft401ApplicationProblemPlusJSONResponse) VisitCreateMealDraftResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CreateMealDraft422ApplicationProblemPlusJSONResponse struct {
+	ValidationFailedApplicationProblemPlusJSONResponse
+}
+
+func (response CreateMealDraft422ApplicationProblemPlusJSONResponse) VisitCreateMealDraftResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(422)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CreateMealDraft503ApplicationProblemPlusJSONResponse struct {
+	ServiceUnavailableApplicationProblemPlusJSONResponse
+}
+
+func (response CreateMealDraft503ApplicationProblemPlusJSONResponse) VisitCreateMealDraftResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(503)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type DiscardMealDraftRequestObject struct {
+	DraftId DraftId `json:"draftId"`
+}
+
+type DiscardMealDraftResponseObject interface {
+	VisitDiscardMealDraftResponse(w http.ResponseWriter) error
+}
+
+type DiscardMealDraft204Response struct {
+}
+
+func (response DiscardMealDraft204Response) VisitDiscardMealDraftResponse(w http.ResponseWriter) error {
+	w.WriteHeader(204)
+	return nil
+}
+
+type DiscardMealDraft401ApplicationProblemPlusJSONResponse struct {
+	UnauthorizedApplicationProblemPlusJSONResponse
+}
+
+func (response DiscardMealDraft401ApplicationProblemPlusJSONResponse) VisitDiscardMealDraftResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type DiscardMealDraft404ApplicationProblemPlusJSONResponse struct {
+	NotFoundApplicationProblemPlusJSONResponse
+}
+
+func (response DiscardMealDraft404ApplicationProblemPlusJSONResponse) VisitDiscardMealDraftResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type DiscardMealDraft409ApplicationProblemPlusJSONResponse struct {
+	ConflictApplicationProblemPlusJSONResponse
+}
+
+func (response DiscardMealDraft409ApplicationProblemPlusJSONResponse) VisitDiscardMealDraftResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(409)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetMealDraftRequestObject struct {
+	DraftId DraftId `json:"draftId"`
+}
+
+type GetMealDraftResponseObject interface {
+	VisitGetMealDraftResponse(w http.ResponseWriter) error
+}
+
+type GetMealDraft200JSONResponse MealDraft
+
+func (response GetMealDraft200JSONResponse) VisitGetMealDraftResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetMealDraft401ApplicationProblemPlusJSONResponse struct {
+	UnauthorizedApplicationProblemPlusJSONResponse
+}
+
+func (response GetMealDraft401ApplicationProblemPlusJSONResponse) VisitGetMealDraftResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetMealDraft404ApplicationProblemPlusJSONResponse struct {
+	NotFoundApplicationProblemPlusJSONResponse
+}
+
+func (response GetMealDraft404ApplicationProblemPlusJSONResponse) VisitGetMealDraftResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ConfirmMealDraftRequestObject struct {
+	DraftId DraftId `json:"draftId"`
+	Body    *ConfirmMealDraftJSONRequestBody
+}
+
+type ConfirmMealDraftResponseObject interface {
+	VisitConfirmMealDraftResponse(w http.ResponseWriter) error
+}
+
+type ConfirmMealDraft200JSONResponse struct {
+	Items []Meal `json:"items"`
+}
+
+func (response ConfirmMealDraft200JSONResponse) VisitConfirmMealDraftResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ConfirmMealDraft401ApplicationProblemPlusJSONResponse struct {
+	UnauthorizedApplicationProblemPlusJSONResponse
+}
+
+func (response ConfirmMealDraft401ApplicationProblemPlusJSONResponse) VisitConfirmMealDraftResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ConfirmMealDraft404ApplicationProblemPlusJSONResponse struct {
+	NotFoundApplicationProblemPlusJSONResponse
+}
+
+func (response ConfirmMealDraft404ApplicationProblemPlusJSONResponse) VisitConfirmMealDraftResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ConfirmMealDraft409ApplicationProblemPlusJSONResponse struct {
+	ConflictApplicationProblemPlusJSONResponse
+}
+
+func (response ConfirmMealDraft409ApplicationProblemPlusJSONResponse) VisitConfirmMealDraftResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(409)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ConfirmMealDraft422ApplicationProblemPlusJSONResponse struct {
+	ValidationFailedApplicationProblemPlusJSONResponse
+}
+
+func (response ConfirmMealDraft422ApplicationProblemPlusJSONResponse) VisitConfirmMealDraftResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(422)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type AddMealDraftMessageRequestObject struct {
+	DraftId DraftId `json:"draftId"`
+	Body    *AddMealDraftMessageJSONRequestBody
+}
+
+type AddMealDraftMessageResponseObject interface {
+	VisitAddMealDraftMessageResponse(w http.ResponseWriter) error
+}
+
+type AddMealDraftMessage200JSONResponse MealDraft
+
+func (response AddMealDraftMessage200JSONResponse) VisitAddMealDraftMessageResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type AddMealDraftMessage401ApplicationProblemPlusJSONResponse struct {
+	UnauthorizedApplicationProblemPlusJSONResponse
+}
+
+func (response AddMealDraftMessage401ApplicationProblemPlusJSONResponse) VisitAddMealDraftMessageResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type AddMealDraftMessage404ApplicationProblemPlusJSONResponse struct {
+	NotFoundApplicationProblemPlusJSONResponse
+}
+
+func (response AddMealDraftMessage404ApplicationProblemPlusJSONResponse) VisitAddMealDraftMessageResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type AddMealDraftMessage409ApplicationProblemPlusJSONResponse struct {
+	ConflictApplicationProblemPlusJSONResponse
+}
+
+func (response AddMealDraftMessage409ApplicationProblemPlusJSONResponse) VisitAddMealDraftMessageResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(409)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type AddMealDraftMessage422ApplicationProblemPlusJSONResponse struct {
+	ValidationFailedApplicationProblemPlusJSONResponse
+}
+
+func (response AddMealDraftMessage422ApplicationProblemPlusJSONResponse) VisitAddMealDraftMessageResponse(w http.ResponseWriter) error {
 
 	var buf bytes.Buffer
 	if err := json.NewEncoder(&buf).Encode(response); err != nil {
@@ -8041,6 +8816,24 @@ type StrictServerInterface interface {
 	// ImportCsv CSV インポート
 	// (POST /v1/import/csv)
 	ImportCsv(ctx context.Context, request ImportCsvRequestObject) (ImportCsvResponseObject, error)
+	// ListMealDrafts 確認待ちの下書きの一覧
+	// (GET /v1/meal-drafts)
+	ListMealDrafts(ctx context.Context, request ListMealDraftsRequestObject) (ListMealDraftsResponseObject, error)
+	// CreateMealDraft 写真と一言から下書きを作る
+	// (POST /v1/meal-drafts)
+	CreateMealDraft(ctx context.Context, request CreateMealDraftRequestObject) (CreateMealDraftResponseObject, error)
+	// DiscardMealDraft 下書きを破棄する
+	// (DELETE /v1/meal-drafts/{draftId})
+	DiscardMealDraft(ctx context.Context, request DiscardMealDraftRequestObject) (DiscardMealDraftResponseObject, error)
+	// GetMealDraft 下書きの詳細
+	// (GET /v1/meal-drafts/{draftId})
+	GetMealDraft(ctx context.Context, request GetMealDraftRequestObject) (GetMealDraftResponseObject, error)
+	// ConfirmMealDraft 提案を確定して記録する
+	// (POST /v1/meal-drafts/{draftId}/confirm)
+	ConfirmMealDraft(ctx context.Context, request ConfirmMealDraftRequestObject) (ConfirmMealDraftResponseObject, error)
+	// AddMealDraftMessage 一言・修正を足して推定し直す
+	// (POST /v1/meal-drafts/{draftId}/messages)
+	AddMealDraftMessage(ctx context.Context, request AddMealDraftMessageRequestObject) (AddMealDraftMessageResponseObject, error)
 	// ListMealSets 食事セットの一覧
 	// (GET /v1/meal-sets)
 	ListMealSets(ctx context.Context, request ListMealSetsRequestObject) (ListMealSetsResponseObject, error)
@@ -8977,6 +9770,179 @@ func (sh *strictHandler) ImportCsv(w http.ResponseWriter, r *http.Request) {
 		sh.options.ResponseErrorHandlerFunc(w, r, err)
 	} else if validResponse, ok := response.(ImportCsvResponseObject); ok {
 		if err := validResponse.VisitImportCsvResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// ListMealDrafts operation middleware
+func (sh *strictHandler) ListMealDrafts(w http.ResponseWriter, r *http.Request) {
+	var request ListMealDraftsRequestObject
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.ListMealDrafts(ctx, request.(ListMealDraftsRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "ListMealDrafts")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(ListMealDraftsResponseObject); ok {
+		if err := validResponse.VisitListMealDraftsResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// CreateMealDraft operation middleware
+func (sh *strictHandler) CreateMealDraft(w http.ResponseWriter, r *http.Request) {
+	var request CreateMealDraftRequestObject
+
+	if reader, err := r.MultipartReader(); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode multipart body: %w", err))
+		return
+	} else {
+		request.Body = reader
+	}
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.CreateMealDraft(ctx, request.(CreateMealDraftRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "CreateMealDraft")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(CreateMealDraftResponseObject); ok {
+		if err := validResponse.VisitCreateMealDraftResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// DiscardMealDraft operation middleware
+func (sh *strictHandler) DiscardMealDraft(w http.ResponseWriter, r *http.Request, draftId DraftId) {
+	var request DiscardMealDraftRequestObject
+
+	request.DraftId = draftId
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.DiscardMealDraft(ctx, request.(DiscardMealDraftRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "DiscardMealDraft")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(DiscardMealDraftResponseObject); ok {
+		if err := validResponse.VisitDiscardMealDraftResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// GetMealDraft operation middleware
+func (sh *strictHandler) GetMealDraft(w http.ResponseWriter, r *http.Request, draftId DraftId) {
+	var request GetMealDraftRequestObject
+
+	request.DraftId = draftId
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.GetMealDraft(ctx, request.(GetMealDraftRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "GetMealDraft")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(GetMealDraftResponseObject); ok {
+		if err := validResponse.VisitGetMealDraftResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// ConfirmMealDraft operation middleware
+func (sh *strictHandler) ConfirmMealDraft(w http.ResponseWriter, r *http.Request, draftId DraftId) {
+	var request ConfirmMealDraftRequestObject
+
+	request.DraftId = draftId
+
+	var body ConfirmMealDraftJSONRequestBody
+	if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.ConfirmMealDraft(ctx, request.(ConfirmMealDraftRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "ConfirmMealDraft")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(ConfirmMealDraftResponseObject); ok {
+		if err := validResponse.VisitConfirmMealDraftResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// AddMealDraftMessage operation middleware
+func (sh *strictHandler) AddMealDraftMessage(w http.ResponseWriter, r *http.Request, draftId DraftId) {
+	var request AddMealDraftMessageRequestObject
+
+	request.DraftId = draftId
+
+	var body AddMealDraftMessageJSONRequestBody
+	if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.AddMealDraftMessage(ctx, request.(AddMealDraftMessageRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "AddMealDraftMessage")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(AddMealDraftMessageResponseObject); ok {
+		if err := validResponse.VisitAddMealDraftMessageResponse(w); err != nil {
 			sh.options.ResponseErrorHandlerFunc(w, r, err)
 		}
 	} else if response != nil {
