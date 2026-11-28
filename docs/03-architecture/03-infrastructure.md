@@ -343,65 +343,8 @@ iOS ──写真──▶ API ──R2 に置く / 下書きを作る──▶ P
                                  └─ R2 から写真を取る
 ```
 
-#### 初回だけ要る準備
-
-`deploy-api` を流す前に済ませる。**どれもシークレットの値をリポジトリに書かない。**
-
-```bash
-P=<GCP_PROJECT_ID>; R=asia-northeast1
-
-# 1. R2 のアクセスキー（Cloudflare のダッシュボードで R2 の API トークンを作る）
-printf '%s' '<access key id>'     | gcloud secrets create r2-access-key-id     --data-file=- --project=$P
-printf '%s' '<secret access key>' | gcloud secrets create r2-secret-access-key --data-file=- --project=$P
-
-# 2. Claude Code の長期トークン（手元で対話して発行する）
-claude setup-token
-printf '%s' '<token>' | gcloud secrets create claude-code-oauth-token --data-file=- --project=$P
-
-# 3. ジョブの実行用サービスアカウント。読めるシークレットを絞る
-gcloud iam service-accounts create physique-meal-agent --project=$P
-for s in supabase-pooler-url r2-access-key-id r2-secret-access-key claude-code-oauth-token; do
-  gcloud secrets add-iam-policy-binding $s --project=$P \
-    --member=serviceAccount:physique-meal-agent@$P.iam.gserviceaccount.com \
-    --role=roles/secretmanager.secretAccessor
-done
-
-# 4. API の実行用サービスアカウントに R2 のシークレットを読ませる
-for s in r2-access-key-id r2-secret-access-key; do
-  gcloud secrets add-iam-policy-binding $s --project=$P \
-    --member=serviceAccount:physique-api-runtime@$P.iam.gserviceaccount.com \
-    --role=roles/secretmanager.secretAccessor
-done
-
-# 5. デプロイ用サービスアカウントが、ジョブを実行用サービスアカウントで動かせるようにする
-gcloud iam service-accounts add-iam-policy-binding \
-  physique-meal-agent@$P.iam.gserviceaccount.com --project=$P \
-  --member=serviceAccount:<WIF_SERVICE_ACCOUNT> --role=roles/iam.serviceAccountUser
-
-# 6. GitHub Secrets（値はシークレットではないが、他の設定と同じ置き場にそろえる）
-gh secret set R2_ACCOUNT_ID --body '<account id>'
-gh secret set R2_BUCKET     --body '<bucket>'
-```
-
-`deploy-api` が一度通ってジョブができたら、API がジョブを起動できるようにする。
-**ジョブ単位で付ける**（プロジェクト全体に付けない）。
-
-```bash
-gcloud run jobs add-iam-policy-binding physique-meal-agent --region=$R --project=$P \
-  --member=serviceAccount:physique-api-runtime@$P.iam.gserviceaccount.com \
-  --role=roles/run.invoker
-```
-
-#### トークンの更新
-
-`claude setup-token` のトークンには期限がある。切れるとジョブが失敗し、下書きは `failed` になる
-（エラー文に認証の失敗が出る）。発行し直して新しいバージョンを足す。
-
-```bash
-printf '%s' '<token>' | gcloud secrets versions add claude-code-oauth-token --data-file=- --project=$P
-```
-
-ジョブは `:latest` を読むので、再デプロイは要らない。
+初回の準備（シークレット・サービスアカウント・権限）とトークンの更新は、
+[食事の推定ジョブを準備する](../05-runbooks/02-setup-meal-agent.md) にある。
 
 ## 7. データベース運用
 

@@ -27,7 +27,7 @@
 | [`02-requirements/`](./02-requirements/) | 要件: [概要](./02-requirements/01-overview.md)、[分析ロジック](./02-requirements/02-analytics-rules.md)（TDEE 推定・e1RM・停滞検知の手法と閾値） |
 | [`03-architecture/`](./03-architecture/) | 設計: [全体像](./03-architecture/01-overview.md)、[データモデル](./03-architecture/02-data-model.md)、[インフラ](./03-architecture/03-infrastructure.md)、[技術選定](./03-architecture/04-tech-stack.md)、[MCP](./03-architecture/05-mcp.md) |
 | [`04-development/`](./04-development/) | 開発の学び: [Go](./04-development/go/README.md)、[Swift / iOS](./04-development/swift/README.md)（このプロジェクトは学習を兼ねる） |
-| [`05-runbooks/`](./05-runbooks/) | 手順書: [API を前のリビジョンに戻す](./05-runbooks/01-rollback-api.md) |
+| [`05-runbooks/`](./05-runbooks/) | 手順書: [API を前のリビジョンに戻す](./05-runbooks/01-rollback-api.md)、[食事の推定ジョブを準備する](./05-runbooks/02-setup-meal-agent.md) |
 | [`06-adr/`](./06-adr/README.md) | 設計判断の記録（なぜそう決めたか）。新しく書くときは [テンプレート](./06-adr/_template.md) |
 | [`07-research/`](./07-research/) | 検証・調査の記録 |
 
