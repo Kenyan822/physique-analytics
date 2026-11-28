@@ -327,6 +327,25 @@ Google のインフラは Borg / Kubernetes 由来で `/healthz` を内部のヘ
 
 このプロジェクトでは `/health` を使う。デプロイ後のスモークテストでこれを叩き、200 が返らなければデプロイを失敗扱いにする。
 
+### 食事の推定ジョブ（ADR-0019）
+
+API とは別に、**Cloud Run Jobs** で動かす（`physique-meal-agent`）。API が下書きを作るたびに
+起動され、推定待ちを全部片付けて終わる。イメージは `api/Dockerfile.mealagent`
+（Claude Code を抱えるので distroless ではなく Debian）。`deploy-api` が API と同じコミットで
+作成・更新する。
+
+```
+iOS ──写真──▶ API ──R2 に置く / 下書きを作る──▶ Postgres
+               │
+               └─ jobs.run ──▶ physique-meal-agent
+                                 ├─ claude -p（CLAUDE_CODE_OAUTH_TOKEN）
+                                 ├─ physique-mcp -agent ──▶ Postgres
+                                 └─ R2 から写真を取る
+```
+
+初回の準備（シークレット・サービスアカウント・権限）とトークンの更新は、
+[食事の推定ジョブを準備する](../05-runbooks/02-setup-meal-agent.md) にある。
+
 ## 7. データベース運用
 
 ### 接続
@@ -633,8 +652,8 @@ graph LR
 
 | 置き場所 | 内容 |
 |---|---|
-| **Google Secret Manager** | Supabase 接続文字列（Supavisor / 直接の2種）、Supabase JWT Secret、R2 アクセスキー、Sentry DSN |
-| **GitHub Secrets** | `WIF_PROVIDER`、`WIF_SERVICE_ACCOUNT`、`GCP_PROJECT_ID`、`API_HEALTHZ_URL`、iOS 証明書・プロファイル・App Store Connect API キー |
+| **Google Secret Manager** | Supabase 接続文字列（Supavisor / 直接の2種）、Supabase JWT Secret、R2 アクセスキー、**Claude Code の長期トークン**（食事の推定ジョブ）、Sentry DSN |
+| **GitHub Secrets** | `WIF_PROVIDER`、`WIF_SERVICE_ACCOUNT`、`GCP_PROJECT_ID`、`API_HEALTHZ_URL`、`R2_ACCOUNT_ID`、`R2_BUCKET`、iOS 証明書・プロファイル・App Store Connect API キー |
 | **Vercel 環境変数** | Supabase URL / Anon Key、API のエンドポイント、Sentry DSN |
 | ローカル `.env`（gitignore） | 開発用の値 |
 
