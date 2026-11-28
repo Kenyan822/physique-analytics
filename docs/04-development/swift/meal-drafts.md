@@ -58,7 +58,8 @@ OffsetTimeOriginal = "+09:00"                ← iOS 13 以降のカメラは付
 
 ## 小さくても JPEG に作り直す
 
-既存の `downscaleForEstimate` は**長辺が上限以下ならそのまま返す。** 縮める必要が無いから。
+写真からの推定（`/v1/meals/estimate`）で使っていた `downscaleForEstimate` は**長辺が上限以下ならそのまま返した。** 縮める必要が無いから。
+（推定の経路は 2026-11-28 に iOS から消し、写真は下書きに一本化した。`downscaleForEstimate` も一緒に消した。）
 
 ところが下書きのサーバは HEIC を弾く（エージェントが読めない）。iPhone のライブラリは
 既定で HEIC なので、小さい HEIC がそのまま素通りして 422 になる。

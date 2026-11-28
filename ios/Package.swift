@@ -30,7 +30,7 @@ let package = Package(
                 "CoreLocationSource.swift",
                 // UIApplication は iOS 専用
                 "KeyboardDismiss.swift",
-                // UIImagePickerController は iOS 専用。**縮小は ImageDownscale.swift
+                // UIImagePickerController は iOS 専用。**縮小は DraftPhoto.swift
                 // 側にあり、そちらはテストがある**
                 "CameraPicker.swift",
                 // 食事の下書きの画面（N-06）。**判断は MealAgentDraftModel.swift 側にあり、

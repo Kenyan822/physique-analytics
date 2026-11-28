@@ -216,41 +216,6 @@ struct APIClient: Sendable {
         ).items
     }
 
-    /// 写真から PFC を推定する（要件 N-06 / #253）。
-    ///
-    /// **結果は保存されていない。** 編集できる下書きとして返る。
-    /// 鍵が未設定なら 503（課金は発生しない）
-    func estimateMeal(image: Data, note: String?) async throws -> MealEstimate {
-        let boundary = "physique-\(UUID().uuidString)"
-        var body = Data()
-
-        func append(_ s: String) { body.append(Data(s.utf8)) }
-
-        append("--\(boundary)\r\n")
-        append("Content-Disposition: form-data; name=\"image\"; filename=\"meal.jpg\"\r\n")
-        append("Content-Type: image/jpeg\r\n\r\n")
-        body.append(image)
-        append("\r\n")
-
-        // **量を添えると精度が大きく上がる**（写真だけでは食器のサイズが分からない）
-        if let note, !note.trimmingCharacters(in: .whitespaces).isEmpty {
-            append("--\(boundary)\r\n")
-            append("Content-Disposition: form-data; name=\"note\"\r\n\r\n")
-            append(note)
-            append("\r\n")
-        }
-        append("--\(boundary)--\r\n")
-
-        let data = try await sendMultipart(
-            "/v1/meals/estimate", boundary: boundary, body: body)
-
-        do {
-            return try JSONDecoder().decode(MealEstimate.self, from: data)
-        } catch {
-            throw APIError.decoding(error)
-        }
-    }
-
     // MARK: - 食事の下書き（要件 N-06 / ADR-0019）
 
     /// multipart/form-data の本文を組み立てる。

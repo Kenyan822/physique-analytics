@@ -74,7 +74,7 @@ func mealLocation(_ photos: [Data]) -> Coordinate? {
 
 /// 下書きに送る形にする。**必ず JPEG にし、長辺を `maxPixels` までに縮める。**
 ///
-/// `downscaleForEstimate` と違い、**小さくても作り直す。** iPhone のライブラリは
+/// **小さくても作り直す。** iPhone のライブラリは
 /// 既定で HEIC で、サーバは HEIC を弾く（エージェントが読めない。ADR-0019）。
 /// 縮めなくてよい大きさでも、形式は揃える必要がある。
 ///
@@ -100,7 +100,8 @@ func jpegForDraft(_ data: Data, maxPixels: Int = estimateMaxPixels) -> Data? {
         out, UTType.jpeg.identifier as CFString, 1, nil
     ) else { return nil }
 
-    // 0.7 の理由は downscaleForEstimate と同じ（ラベルの小さい文字が読める下限）
+    // 0.7 は食事の写真で見た目が落ちない下限。これ以上下げると
+    // 小さい文字（惣菜のラベルなど）が読めなくなる
     CGImageDestinationAddImage(
         dest, image, [kCGImageDestinationLossyCompressionQuality: 0.7] as CFDictionary)
     guard CGImageDestinationFinalize(dest) else { return nil }

@@ -12,25 +12,6 @@ struct MealDraft: Sendable, Equatable {
     var name = ""
     var qty = ""
 
-    /// 推定結果を下書きにする（#253）。**そのまま保存しない**ので、
-    /// 全部を編集できる文字列に移す
-    init(estimate e: MealEstimate) {
-        name = e.name
-        qty = e.qty ?? ""
-        proteinG = MealDraft.text(e.proteinG)
-        fatG = MealDraft.text(e.fatG)
-        carbG = MealDraft.text(e.carbG)
-    }
-
-    init() {}
-
-    /// 値が無ければ空欄。0 と「分からない」を混ぜない
-    private static func text(_ v: Double?) -> String {
-        guard let v else { return "" }
-
-        return v == v.rounded() ? String(Int(v)) : String(v)
-    }
-
     /// **PFC が1つでも入っていれば記録できる。** 名前は任意
     var isEmpty: Bool {
         [proteinG, fatG, carbG, name].allSatisfy {
@@ -103,11 +84,6 @@ final class MealModel {
     private(set) var isWorking = false
 
     var draft = MealDraft()
-
-    /// 写真から推定している最中（#253）。**押しっぱなしを防ぐ**
-    private(set) var estimating = false
-    /// 推定の根拠。直すときの手がかりになるので出す
-    private(set) var estimateNote: String?
 
     /// 表示している日。**前日・翌日に移動できる**（#193）
     private(set) var date: String
@@ -615,28 +591,6 @@ final class MealModel {
         suggestions = []
     }
 
-    /// 写真から PFC を推定して下書きに入れる（要件 N-06 / #253）。
-    ///
-    /// **そのまま保存しない。** 下書きに入れるだけで、確認してから記録する。
-    /// 鍵が未設定なら 503 が返る —— 黙って失敗させず、理由を出す
-    func estimate(image: Data, note: String) async {
-        estimating = true
-        defer { estimating = false }
-
-        do {
-            let e = try await api.estimateMeal(image: image, note: note)
-            draft = MealDraft(estimate: e)
-            estimateNote = e.note
-        } catch {
-            // **やめたときは何も出さない。** 自分で止めたのに
-            // 「キャンセルされました」と出るのは雑音（#321）
-            guard !isCancellation(error) else { return }
-
-            estimateNote = nil
-            errorMessage = (error as? APIError)?.errorDescription ?? error.localizedDescription
-        }
-    }
-
     /// リセットで消した下書き。**取り消せるように持つ**（#320）。
     private var undoableDraft: MealDraft?
 
@@ -657,7 +611,6 @@ final class MealModel {
 
         undoableDraft = draft
         draft = MealDraft()
-        estimateNote = nil
     }
 
     /// リセットを取り消す。
@@ -666,27 +619,6 @@ final class MealModel {
 
         draft = d
         undoableDraft = nil
-    }
-
-    /// 自分で止めたか。
-    ///
-    /// `URLSession` は中断を `URLError.cancelled` で返す。Swift の
-    /// `CancellationError` とは別物なので、両方を見る
-    private func isCancellation(_ error: Error) -> Bool {
-        if error is CancellationError { return true }
-        if case .transport(let e) = error as? APIError,
-           (e as? URLError)?.code == .cancelled { return true }
-
-        return (error as? URLError)?.code == .cancelled
-    }
-
-    /// 推定をやめる（#321）。
-    ///
-    /// **走っている通信は呼び出し側が cancel する。** ここでは画面の状態だけ戻す。
-    /// 通信が詰まったときに、解析中の表示に閉じ込めないため。
-    func cancelEstimate() {
-        estimating = false
-        estimateNote = nil
     }
 
     func record() async {
