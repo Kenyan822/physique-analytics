@@ -26,22 +26,25 @@ claude setup-token
 read -rs TOKEN; printf '%s' "$TOKEN" | gcloud secrets create claude-code-oauth-token --data-file=- --project=$P
 unset TOKEN
 
-# 3. ジョブの実行用サービスアカウント。読めるシークレットを絞る
+# 3. 通知の宛先（ntfy のトピック）。推測されない長さにする。トピック名が実質の鍵になる
+printf '%s' "physique-$(openssl rand -hex 12)" | gcloud secrets create ntfy-topic --data-file=- --project=$P
+
+# 4. ジョブの実行用サービスアカウント。読めるシークレットを絞る
 gcloud iam service-accounts create physique-meal-agent --project=$P
-for s in supabase-pooler-url r2-access-key-id r2-secret-access-key claude-code-oauth-token; do
+for s in supabase-pooler-url r2-access-key-id r2-secret-access-key claude-code-oauth-token ntfy-topic; do
   gcloud secrets add-iam-policy-binding $s --project=$P \
     --member=serviceAccount:physique-meal-agent@$P.iam.gserviceaccount.com \
     --role=roles/secretmanager.secretAccessor
 done
 
-# 4. API の実行用サービスアカウントに R2 のシークレットを読ませる
+# 5. API の実行用サービスアカウントに R2 のシークレットを読ませる
 for s in r2-access-key-id r2-secret-access-key; do
   gcloud secrets add-iam-policy-binding $s --project=$P \
     --member=serviceAccount:physique-api-runtime@$P.iam.gserviceaccount.com \
     --role=roles/secretmanager.secretAccessor
 done
 
-# 5. GitHub Secrets（値はシークレットではないが、他の設定と同じ置き場にそろえる）
+# 6. GitHub Secrets（値はシークレットではないが、他の設定と同じ置き場にそろえる）
 gh secret set R2_ACCOUNT_ID --body '<account id>'
 gh secret set R2_BUCKET     --body '<bucket>'
 ```
@@ -58,6 +61,18 @@ gcloud run jobs add-iam-policy-binding physique-meal-agent --region=$R --project
   --member=serviceAccount:physique-api-runtime@$P.iam.gserviceaccount.com \
   --role=roles/run.invoker
 ```
+
+## 通知を受け取る
+
+提案ができたら・推定に失敗したら、[ntfy](https://ntfy.sh)（無料の通知アプリ）に届く。
+iPhone に ntfy を入れ、トピックを購読する。
+
+```bash
+gcloud secrets versions access latest --secret=ntfy-topic --project=$P   # 購読するトピック名
+```
+
+**通知の本文に食事の中身（品名・kcal・店）は載せない。** ntfy の公開サーバを経由するため。
+トピック名を知っていれば誰でも購読できるので、トピック名を公開の場所に書かない。
 
 ## トークンの更新
 

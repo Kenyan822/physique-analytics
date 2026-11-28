@@ -9,6 +9,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"log/slog"
 	"os"
 	"path/filepath"
 	"strings"
@@ -237,6 +238,26 @@ type Runner struct {
 	photos  PhotoSource
 	agent   Agent
 	workDir string
+	// notifier は nil でよい（知らせない）
+	notifier Notifier
+}
+
+// WithNotifier は推定が終わったことを知らせる先を差す。
+func (r *Runner) WithNotifier(n Notifier) *Runner {
+	r.notifier = n
+
+	return r
+}
+
+// notify は知らせる。**失敗しても推定は失敗にしない。** 下書きは残っていて、
+// アプリを開けば確認待ちに出る。
+func (r *Runner) notify(ctx context.Context, n Notice) {
+	if r.notifier == nil {
+		return
+	}
+	if err := r.notifier.Notify(ctx, n); err != nil {
+		slog.WarnContext(ctx, "通知を送れない", slog.Any("error", err))
+	}
 }
 
 // NewRunner は Runner を作る。workDir の下に下書きごとの作業ディレクトリを作る。
@@ -265,12 +286,20 @@ func (r *Runner) Drain(ctx context.Context) (int, error) {
 			if ferr := r.store.Fail(ctx, job, err.Error()); ferr != nil {
 				return n, errors.Join(err, ferr)
 			}
+			r.notify(ctx, Notice{
+				Title:   "食事の推定に失敗しました",
+				Message: "アプリの「確認待ち」から、直すか手で入力してください",
+			})
 
 			continue
 		}
 		if err := r.store.Finish(ctx, job, res.Proposal, res.SessionID); err != nil {
 			return n, err
 		}
+		r.notify(ctx, Notice{
+			Title:   "食事の提案ができました",
+			Message: "アプリの「確認待ち」で確かめてください",
+		})
 	}
 
 	return n, nil

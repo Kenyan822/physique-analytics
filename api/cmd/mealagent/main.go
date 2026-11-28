@@ -12,10 +12,12 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"net/http"
 	"os"
 	"os/signal"
 	"path/filepath"
 	"syscall"
+	"time"
 
 	"github.com/Kenyan822/physique-analytics/api/internal/blobstore"
 	"github.com/Kenyan822/physique-analytics/api/internal/config"
@@ -79,7 +81,13 @@ func run() error {
 		Model:     envOr("MEAL_AGENT_MODEL", "sonnet"),
 	})
 
-	n, err := mealagent.NewRunner(repository.NewMealDraft(pool.DB()), r2, agent, work).Drain(ctx)
+	runner := mealagent.NewRunner(repository.NewMealDraft(pool.DB()), r2, agent, work)
+	// 通知は任意。トピックが無ければ知らせない（アプリを開けば確認待ちに出る）
+	if topic := os.Getenv("NTFY_TOPIC"); topic != "" {
+		runner = runner.WithNotifier(mealagent.NewNtfy(topic, &http.Client{Timeout: 10 * time.Second}))
+	}
+
+	n, err := runner.Drain(ctx)
 	slog.Info("推定のジョブが終わった", slog.Int("処理した件数", n))
 
 	return err
