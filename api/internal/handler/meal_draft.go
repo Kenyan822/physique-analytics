@@ -32,10 +32,11 @@ const (
 	maxDraftPlaceLen   = 100
 )
 
-// draftMimeTypes は受け付ける画像形式。HEIC は iPhone の写真をそのまま送れるように
+// draftMimeTypes は受け付ける画像形式。**エージェント（Claude）が読める形式に限る。**
+// HEIC は読めないので、受け付けるとエージェントの段階で黙って失敗する。
+// iOS は送る前に JPEG に縮小している
 var draftMimeTypes = map[string]bool{
-	"image/jpeg": true, "image/png": true, "image/webp": true,
-	"image/heic": true, "image/heif": true,
+	"image/jpeg": true, "image/png": true, "image/webp": true, "image/gif": true,
 }
 
 // MealDraftRepository は食事の下書きへのアクセス（要件 N-06 / ADR-0019）。
@@ -382,7 +383,7 @@ func (f *draftFormData) readPart(part *multipart.Part) error {
 		if mimeType == "" {
 			f.field = "photos"
 
-			return errors.New("画像の形式が分からない（jpeg / png / webp / heic）")
+			return errors.New("画像の形式が分からない（jpeg / png / webp / gif）")
 		}
 		f.photos = append(f.photos, draftPhoto{mimeType: mimeType, body: body})
 	case "note":
@@ -458,8 +459,8 @@ func extensionOf(mimeType string) string {
 		return ".png"
 	case "image/webp":
 		return ".webp"
-	case "image/heic", "image/heif":
-		return ".heic"
+	case "image/gif":
+		return ".gif"
 	default:
 		return ".jpg"
 	}

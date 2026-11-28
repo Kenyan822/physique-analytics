@@ -858,7 +858,7 @@ paths:
                   minItems: 1
                   maxItems: 8
                   items: { type: string, format: binary }
-                  description: jpeg / png / webp / heic。送った順が写真の番号になる
+                  description: jpeg / png / webp / gif（エージェントが読める形式）。送った順が写真の番号になる
                 takenAt:
                   type: string
                   format: date-time
@@ -3010,6 +3010,14 @@ components:
       enum: [dish, leftover, receipt, label, menu, other]
       x-enum-varnames: [RoleDish, RoleLeftover, RoleReceipt, RoleLabel, RoleMenu, RoleOther]
 
+    MealProposalPhoto:
+      type: object
+      required: [position, role, reading]
+      properties:
+        position: { type: integer }
+        role: { $ref: "#/components/schemas/MealDraftPhotoRole" }
+        reading: { type: string, description: 読み取った内容 }
+
     MealProposal:
       type: object
       required: [items, photos, summary]
@@ -3024,13 +3032,7 @@ components:
         photos:
           type: array
           description: 写真ごとの解釈。外れていれば利用者がその場で気付ける
-          items:
-            type: object
-            required: [position, role, reading]
-            properties:
-              position: { type: integer }
-              role: { $ref: "#/components/schemas/MealDraftPhotoRole" }
-              reading: { type: string, description: 読み取った内容 }
+          items: { $ref: "#/components/schemas/MealProposalPhoto" }
         summary: { type: string, description: 根拠。どの表のどの行を使ったか }
         sources:
           type: array

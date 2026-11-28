@@ -1942,18 +1942,19 @@ export interface components {
          * @enum {string}
          */
         MealDraftPhotoRole: "dish" | "leftover" | "receipt" | "label" | "menu" | "other";
+        MealProposalPhoto: {
+            position: number;
+            role: components["schemas"]["MealDraftPhotoRole"];
+            /** @description 読み取った内容 */
+            reading: string;
+        };
         /** @description エージェントの提案。**記録されていない** */
         MealProposal: {
             /** @description 特定した店 */
             place?: string | null;
             items: components["schemas"]["MealDraftItem"][];
             /** @description 写真ごとの解釈。外れていれば利用者がその場で気付ける */
-            photos: {
-                position: number;
-                role: components["schemas"]["MealDraftPhotoRole"];
-                /** @description 読み取った内容 */
-                reading: string;
-            }[];
+            photos: components["schemas"]["MealProposalPhoto"][];
             /** @description 根拠。どの表のどの行を使ったか */
             summary: string;
             /** @description 参照した成分表の URL */

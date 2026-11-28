@@ -1040,15 +1040,7 @@ type MealProposal struct {
 	Items      []MealDraftItem         `json:"items"`
 
 	// Photos 写真ごとの解釈。外れていれば利用者がその場で気付ける
-	Photos []struct {
-		Position int `json:"position"`
-
-		// Reading 読み取った内容
-		Reading string `json:"reading"`
-
-		// Role エージェントが付けた写真の役割
-		Role MealDraftPhotoRole `json:"role"`
-	} `json:"photos"`
+	Photos []MealProposalPhoto `json:"photos"`
 
 	// Place 特定した店
 	Place *string `json:"place,omitempty"`
@@ -1062,6 +1054,17 @@ type MealProposal struct {
 
 // MealProposalConfidence defines model for MealProposal.Confidence.
 type MealProposalConfidence string
+
+// MealProposalPhoto defines model for MealProposalPhoto.
+type MealProposalPhoto struct {
+	Position int `json:"position"`
+
+	// Reading 読み取った内容
+	Reading string `json:"reading"`
+
+	// Role エージェントが付けた写真の役割
+	Role MealDraftPhotoRole `json:"role"`
+}
 
 // MealSet defines model for MealSet.
 type MealSet struct {
@@ -1607,7 +1610,7 @@ type CreateMealDraftMultipartBody struct {
 	// Note 一言（「大盛り」「半分残した」）。省いてよい
 	Note *string `json:"note,omitempty"`
 
-	// Photos jpeg / png / webp / heic。送った順が写真の番号になる
+	// Photos jpeg / png / webp / gif（エージェントが読める形式）。送った順が写真の番号になる
 	Photos []openapi_types.File `json:"photos"`
 
 	// Places 周辺の店の候補（近い順）。**店名だけ。緯度経度は送らない**（N-08）
