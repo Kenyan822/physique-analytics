@@ -33,6 +33,12 @@ let package = Package(
                 // UIImagePickerController は iOS 専用。**縮小は ImageDownscale.swift
                 // 側にあり、そちらはテストがある**
                 "CameraPicker.swift",
+                // 食事の下書きの画面（N-06）。**判断は MealAgentDraftModel.swift 側にあり、
+                // そちらはテストがある**
+                "MealDraftViews.swift",
+                // MapKit の検索は実機でしか意味のある答えを返さない。
+                // 並べ方は NearbyPlaces.swift 側にあり、そちらはテストがある
+                "MapKitPlaceSearch.swift",
                 // UI テスト専用。swift test では使わない
                 "UITestSupport.swift",
             ]

@@ -46,17 +46,32 @@ struct MealView: View {
     /// 記録ボタンがキーボードの下に落ちる（#202 / #253）
     @State private var enteringRough = false
 
+    /// 写真をエージェントに渡す流れ（要件 N-06 / ADR-0019）。**主の導線。**
+    /// 推定は約1分かかるので、送ったら閉じて確認待ちの一覧で受け取る
+    @State private var drafts: MealDraftsModel
+    @State private var composingDraft = false
+    @State private var showingDrafts = false
+    private let location: LocationSource
+    private let placeSearch: PlaceSearch
+    @Environment(\.scenePhase) private var scenePhase
+
     /// 入力欄の並び。**キーボードの「次へ」がこの順に送る**
     private enum Field: Int, CaseIterable {
         case protein, fat, carb, draftName
         case editP, editF, editC, editName, editQty
     }
 
-    init(api: APIClient, location: LocationSource = NoLocation()) {
+    init(
+        api: APIClient, location: LocationSource = NoLocation(),
+        placeSearch: PlaceSearch = NoPlaceSearch()
+    ) {
         self.api = api
+        self.location = location
+        self.placeSearch = placeSearch
         _model = State(initialValue: MealModel(
             api: api, location: location, places: FoodPlaceStore()
         ))
+        _drafts = State(initialValue: MealDraftsModel(api: api))
     }
 
     var body: some View {
@@ -69,6 +84,19 @@ struct MealView: View {
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .principal) { dateNav }
+                // **撮る口と受け取る口を左に並べる**（N-06 / ADR-0019）。
+                // Form に行を足さない（#202）。ツールバーなら行数に影響しない
+                ToolbarItem(placement: .topBarLeading) {
+                    Button {
+                        focus = nil
+                        composingDraft = true
+                    } label: {
+                        Image(systemName: "camera")
+                    }
+                    .accessibilityLabel("食事を撮って送る")
+                    .accessibilityIdentifier("newMealDraft")
+                }
+                ToolbarItem(placement: .topBarLeading) { draftsButton }
                 ToolbarItem(placement: .topBarTrailing) { unknownMacrosMenu }
                 // 推移を見る口（要件 N-05 / #308）。体組成と同じ位置に置く
                 ToolbarItem(placement: .topBarTrailing) {
@@ -110,6 +138,31 @@ struct MealView: View {
             // **カメラではなくライブラリから選ぶ。** 撮影は標準の UI に任せる
             .photosPicker(isPresented: $pickingPhoto, selection: $photo, matching: .images)
             .sheet(isPresented: $enteringRough) { roughSheet }
+            .sheet(isPresented: $composingDraft) {
+                MealDraftComposeSheet(
+                    api: api, location: location, search: placeSearch,
+                    // **撮って閉じるだけにする。** 開いたらすぐカメラ
+                    opensCamera: true,
+                    onSent: { drafts.didSend($0) }
+                )
+            }
+            .sheet(isPresented: $showingDrafts) {
+                MealDraftListSheet(
+                    api: api, drafts: drafts,
+                    // 記録した日が今開いている日とは限らないが、取り直して損は無い
+                    onConfirmed: { Task { await model.load() } },
+                    onManual: {
+                        showingDrafts = false
+                        focus = .protein
+                    }
+                )
+            }
+            // **プッシュ通知が使えない**（ADR-0019）。開いたとき・戻ったときに取り直す
+            .task { await drafts.refresh() }
+            .onChange(of: scenePhase) { _, phase in
+                guard phase == .active else { return }
+                Task { await drafts.refresh() }
+            }
             .fullScreenCover(isPresented: $capturing) {
                 CameraPicker { data in
                     capturing = false
@@ -257,6 +310,31 @@ struct MealView: View {
             // やめたあとに戻ってきても、もう閉じている
             photoFlow = nil
         }
+    }
+
+    /// 確認待ちの一覧を開く口。**見に行く必要がある件数をバッジで出す**（N-06）。
+    ///
+    /// 推定中のものは数えない。開いても「推定中」しか出ない
+    private var draftsButton: some View {
+        Button {
+            focus = nil
+            showingDrafts = true
+        } label: {
+            Image(systemName: drafts.estimatingCount > 0 ? "tray.and.arrow.down" : "tray")
+                .overlay(alignment: .topTrailing) {
+                    if drafts.readyCount > 0 {
+                        Text("\(drafts.readyCount)")
+                            .font(.caption2.bold()).monospacedDigit()
+                            .foregroundStyle(.white)
+                            .padding(.horizontal, 4)
+                            .background(Color.red, in: Capsule())
+                            .offset(x: 8, y: -6)
+                    }
+                }
+        }
+        .accessibilityLabel("確認待ち")
+        .accessibilityValue(drafts.readyCount > 0 ? "\(drafts.readyCount)件" : "")
+        .accessibilityIdentifier("openMealDrafts")
     }
 
     /// PFC が分からないときの入口（#262）。
@@ -1048,7 +1126,7 @@ struct MealView: View {
 ///
 /// **記号を付ける。** 赤字だけだと、色が読み取れない環境で
 /// ただの注記と区別が付かない
-private struct ErrorNote: View {
+struct ErrorNote: View {
     let text: String
 
     init(_ text: String) { self.text = text }

@@ -1,0 +1,156 @@
+import XCTest
+
+/// 食事の写真をエージェントに渡す流れ（要件 N-06 / ADR-0019）。**押せるか・届くか**だけを見る。
+///
+/// 送る中身（JPEG・店名だけ・時刻）と、取り直しの止め方は `swift test` が見ている。
+/// カメラとライブラリはシステムの UI なので、テスト用の写真で代える。
+final class MealDraftTests: XCTestCase {
+    private var app: XCUIApplication!
+
+    override func setUp() {
+        continueAfterFailure = false
+        app = XCUIApplication()
+        app.launchArguments = ["-uiTesting"]
+        app.launch()
+    }
+
+    /// 撮る口から送るまで。**一言を打っている最中も「送る」が押せること**（#202 と同じ事故）
+    func test_写真を撮って一言を添えて送れる() {
+        let open = app.buttons["newMealDraft"]
+        XCTAssertTrue(open.waitForExistence(timeout: UITimeout.slow), "撮る口が出ること")
+        XCTAssertTrue(open.isHittable, "押せる位置にあること")
+        open.tap()
+
+        // シミュレータにはカメラが無いので、開いてもカメラは出ない
+        let stub = app.buttons["draftStubPhoto"]
+        XCTAssertTrue(stub.waitForExistence(timeout: UITimeout.normal), "テスト用の写真の口が出ること")
+        stub.tap()
+        stub.tap()
+
+        // **聞いていなければ誘う。** 押したら権限を聞いて店名が出る
+        let places = app.buttons["enableDraftPlaces"]
+        XCTAssertTrue(places.waitForExistence(timeout: UITimeout.normal), "店の候補を誘うこと")
+        XCTAssertTrue(places.isHittable, "押せる位置にあること")
+        places.tap()
+        XCTAssertTrue(app.staticTexts["draftPlaces"].waitForExistence(timeout: UITimeout.normal), "店名が出ること")
+
+        let note = app.textFields["draftNote"]
+        XCTAssertTrue(note.isHittable, "一言を打てる位置にあること")
+        note.tap()
+        note.typeText("ご飯大盛り")
+
+        let send = app.buttons["sendMealDraft"]
+        XCTAssertTrue(send.isHittable, "キーボードが出ていても送れること")
+        send.tap()
+
+        XCTAssertFalse(
+            app.buttons["sendMealDraft"].waitForExistence(timeout: 3),
+            "送ったら閉じること"
+        )
+    }
+
+    /// 一覧から提案を開き、直して記録する。**数字を直している最中も「記録する」が押せること**
+    func test_確認待ちの提案を直して記録できる() {
+        openList()
+
+        let row = app.buttons["mealDraftRow.proposed"]
+        XCTAssertTrue(row.waitForExistence(timeout: UITimeout.normal), "提案の行が出ること")
+        XCTAssertTrue(row.isHittable, "押せる位置にあること")
+        row.tap()
+
+        let p = app.textFields["draftItemP"]
+        XCTAssertTrue(p.waitForExistence(timeout: UITimeout.normal), "P の欄が出ること")
+        XCTAssertTrue(p.isHittable, "直せる位置にあること")
+        p.tap()
+        p.typeText("5")
+
+        let confirm = app.buttons["confirmDraft"]
+        XCTAssertTrue(confirm.isHittable, "キーボードが出ていても記録できること")
+        confirm.tap()
+
+        XCTAssertFalse(
+            app.buttons["mealDraftRow.proposed"].waitForExistence(timeout: 3),
+            "記録したら一覧から消えること"
+        )
+    }
+
+    /// 文章で直す。**送ったら「推定中」が出ること**
+    func test_提案を文章で直せる() {
+        openList()
+        app.buttons["mealDraftRow.proposed"].tap()
+
+        let message = app.textFields["draftMessage"]
+        XCTAssertTrue(message.waitForExistence(timeout: UITimeout.normal), "修正の欄が出ること")
+        scrollUntilHittable(message)
+        message.tap()
+        message.typeText("ご飯は並")
+
+        let send = app.buttons["sendDraftMessage"]
+        XCTAssertTrue(send.isHittable, "キーボードが出ていても送れること")
+        send.tap()
+
+        XCTAssertTrue(
+            app.staticTexts["draftEstimating"].waitForExistence(timeout: UITimeout.normal),
+            "推定中が出ること"
+        )
+    }
+
+    /// 破棄する。**消すのは確かめてから**
+    func test_提案を破棄できる() {
+        openList()
+        app.buttons["mealDraftRow.proposed"].tap()
+
+        let discard = app.buttons["discardDraft"]
+        XCTAssertTrue(discard.waitForExistence(timeout: UITimeout.normal), "破棄が出ること")
+        scrollUntilHittable(discard)
+        XCTAssertTrue(discard.isHittable, "押せる位置にあること")
+        discard.tap()
+
+        let sure = app.buttons["confirmDiscardDraft"]
+        XCTAssertTrue(sure.waitForExistence(timeout: UITimeout.normal), "確かめる口が出ること")
+        sure.tap()
+
+        XCTAssertFalse(
+            app.buttons["mealDraftRow.proposed"].waitForExistence(timeout: 3),
+            "破棄したら一覧から消えること"
+        )
+    }
+
+    /// 推定に失敗したら手入力に回せる。**閉じたら P の欄に打てること**
+    func test_失敗した下書きを手入力に回せる() {
+        openList()
+
+        let row = app.buttons["mealDraftRow.failed"]
+        XCTAssertTrue(row.waitForExistence(timeout: UITimeout.normal), "失敗の行が出ること")
+        row.tap()
+
+        let manual = app.buttons["draftManual"]
+        XCTAssertTrue(manual.waitForExistence(timeout: UITimeout.normal), "手入力の口が出ること")
+        XCTAssertTrue(manual.isHittable, "押せる位置にあること")
+        manual.tap()
+
+        XCTAssertTrue(
+            app.textFields["draftP"].waitForExistence(timeout: UITimeout.normal),
+            "食事の入力に戻ること"
+        )
+        XCTAssertFalse(app.buttons["draftManual"].exists, "一覧は閉じていること")
+    }
+
+    // MARK: -
+
+    private func openList() {
+        let open = app.buttons["openMealDrafts"]
+        XCTAssertTrue(open.waitForExistence(timeout: UITimeout.slow), "確認待ちの口が出ること")
+        XCTAssertTrue(open.isHittable, "押せる位置にあること")
+        open.tap()
+    }
+
+    /// Form の下の方にある要素まで送る
+    private func scrollUntilHittable(_ element: XCUIElement, attempts: Int = 5) {
+        var n = 0
+        while !element.isHittable, n < attempts {
+            app.swipeUp()
+            n += 1
+        }
+    }
+}
