@@ -247,6 +247,10 @@ type Server struct {
 	streaks StreakRepository
 	// days も任意。未設定なら記録の無い日として返す
 	days DayRepository
+	// mealDrafts も任意。未設定なら写真からの推定（N-06）だけが使えない
+	mealDrafts MealDraftRepository
+	uploader   PhotoUploader
+	launcher   AgentLauncher
 }
 
 // WithFoodItems は食品マスタの置き場所を差す（要件 N-02）。
