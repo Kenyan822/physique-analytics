@@ -3202,7 +3202,7 @@ export interface operations {
             content: {
                 "multipart/form-data": {
                     /** @description jpeg / png / webp / gif（エージェントが読める形式）。送った順が写真の番号になる */
-                    photos: string[];
+                    photos?: string[];
                     /**
                      * Format: date-time
                      * @description 食べた時刻。写真の EXIF から取る。省くと受信時刻

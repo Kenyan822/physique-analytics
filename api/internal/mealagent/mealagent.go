@@ -159,6 +159,10 @@ func BuildPrompt(job *repository.AgentJob, photoPaths []string) string {
 	}
 
 	b.WriteString("\n# 写真\n")
+	if len(photoPaths) == 0 {
+		// 文章だけで送られた（#402）。店とメニューは一言から決める
+		b.WriteString("なし（写真なし。一言から店とメニューを決めて推定する）\n")
+	}
 	for i, p := range photoPaths {
 		fmt.Fprintf(&b, "- 写真%d: %s\n", i, p)
 	}

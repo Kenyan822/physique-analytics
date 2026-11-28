@@ -851,11 +851,13 @@ paths:
           multipart/form-data:
             schema:
               type: object
-              required: [photos]
+              description: |
+                **写真か一言（note）のどちらかが要る。** 写真なしで「吉野家のチゲ鍋定食食った」のように
+                文章だけから推定できる（#402）。写真が無いときは、食べた時刻は送った時刻になる
               properties:
                 photos:
                   type: array
-                  minItems: 1
+                  minItems: 0
                   maxItems: 8
                   items: { type: string, format: binary }
                   description: jpeg / png / webp / gif（エージェントが読める形式）。送った順が写真の番号になる

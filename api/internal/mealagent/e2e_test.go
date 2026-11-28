@@ -148,3 +148,49 @@ func deref(s *string) string {
 
 	return *s
 }
+
+// 写真なし・一言だけ（#402）。E2E_NOTE で文章を差し替えられる
+func TestE2E_一言だけから提案を作る(t *testing.T) {
+	note := os.Getenv("E2E_NOTE")
+	if note == "" {
+		t.Skip("E2E_NOTE が無い")
+	}
+	ctx := t.Context()
+
+	pool, err := pgxpool.New(ctx, e2eDSN)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(pool.Close)
+	drafts := repository.NewMealDraft(pool)
+
+	work := t.TempDir()
+	mcpBin := filepath.Join(work, "physique-mcp")
+	if out, err := exec.CommandContext(ctx, "go", "build", "-o", mcpBin, "../../cmd/mcp").CombinedOutput(); err != nil {
+		t.Fatalf("MCP をビルドできない: %v\n%s", err, out)
+	}
+	cfg, _ := json.Marshal(map[string]any{"mcpServers": map[string]any{"physique": map[string]any{
+		"command": mcpBin, "args": []string{"-agent"}, "env": map[string]string{"DATABASE_URL": e2eDSN},
+	}}})
+	cfgPath := filepath.Join(work, "mcp.json")
+	if err := os.WriteFile(cfgPath, cfg, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := pool.Exec(ctx, `update meal_drafts set status = 'discarded' where status in ('pending', 'running')`); err != nil {
+		t.Fatal(err)
+	}
+
+	at := "12:30"
+	rec, err := drafts.Create(ctx, repository.MealDraftInput{
+		Date: openapi_types.Date{Time: timeutil.Today()}, At: &at, Note: note,
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() {
+		_, _ = pool.Exec(context.Background(), `delete from meal_drafts where id = $1`, rec.Draft.Id)
+	})
+
+	agent := mealagent.NewClaudeCLI(mealagent.ClaudeConfig{MCPConfig: cfgPath, Model: os.Getenv("E2E_MODEL")})
+	drain(t, mealagent.NewRunner(drafts, filePhotos{}, agent, work), drafts, rec.Draft.Id)
+}

@@ -265,3 +265,16 @@ func TestParseResult_質問を受け取る(t *testing.T) {
 		t.Errorf("Questions = %+v", p.Questions)
 	}
 }
+
+func TestBuildPrompt_写真が無ければ一言から推定すると伝える(t *testing.T) {
+	t.Parallel()
+
+	j := job("吉野家のチゲ鍋定食食った")
+	j.Draft.Draft.Photos, j.Draft.PhotoKeys = nil, nil
+
+	got := mealagent.BuildPrompt(j, nil)
+
+	if !strings.Contains(got, "写真なし") || !strings.Contains(got, "吉野家のチゲ鍋定食食った") {
+		t.Errorf("プロンプト:\n%s", got)
+	}
+}
