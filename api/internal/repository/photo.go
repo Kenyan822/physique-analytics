@@ -62,7 +62,7 @@ func (r *Photo) List(ctx context.Context, from, to *openapi_types.Date) ([]Photo
 // Guide は向きごとに、指定日より前の直近の1枚を返す（要件 B-05）。
 //
 // **撮影時に前回写真を重ねるため。** 同じ距離・角度・ポーズを再現しないと
-// 比較が成立しない（docs/02-データモデル.md）。
+// 比較が成立しない（docs/03-architecture/02-data-model.md）。
 func (r *Photo) Guide(ctx context.Context, before openapi_types.Date) ([]PhotoRow, error) {
 	const q = `
 		select distinct on (pose) ` + photoColumns + `

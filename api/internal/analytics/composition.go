@@ -1,7 +1,7 @@
 package analytics
 
 // 体組成の分解（要件 A-06）と、月次目標との乖離（要件 A-09）。
-// 仕様は docs/03-分析ロジック.md の「分析2」。
+// 仕様は docs/02-requirements/02-analytics-rules.md の「分析2」。
 
 // LbmBehindKg は月次目標に対する LBM の遅れとみなす差。
 //

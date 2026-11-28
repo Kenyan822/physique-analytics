@@ -14,7 +14,7 @@ import (
 type Config struct {
 	// DSN は接続文字列。Supabase では Supavisor（transaction mode, port 6543）を指す。
 	// Cloud Run はインスタンスが増減するため、Postgres に直接つなぐと接続数を使い切る
-	// （docs/05-インフラ設計 §2.2）。
+	// （docs/03-architecture/03-infrastructure.md §2.2）。
 	DSN string
 
 	// MaxConns はこのインスタンスが張る上限。Supavisor の上限をインスタンス数で割った値にする。

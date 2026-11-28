@@ -30,7 +30,7 @@ describe("toDraft", () => {
   });
 
   it("source は ai_estimated になる", () => {
-    // 推定値の比率が高い週は分析の確度を下げて扱う（docs/02-データモデル.md）
+    // 推定値の比率が高い週は分析の確度を下げて扱う（docs/03-architecture/02-data-model.md）
     expect(toDraft(estimate()).source).toBe("ai_estimated");
   });
 

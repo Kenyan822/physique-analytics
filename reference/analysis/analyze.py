@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""週次分析レポート生成。docs/03-分析ロジック.md の仕様を実装する。
+"""週次分析レポート生成。docs/02-requirements/02-analytics-rules.md の仕様を実装する。
 
 使い方:
     python3 reference/analysis/analyze.py                    # 今日を基準に生成

@@ -44,7 +44,7 @@ func TestPearson(t *testing.T) {
 func TestCorrelate_サンプルが足りなければ出さない(t *testing.T) {
 	t.Parallel()
 
-	// **90日未満の相関は偶然を拾う**（docs/03-分析ロジック.md 分析6）
+	// **90日未満の相関は偶然を拾う**（docs/02-requirements/02-analytics-rules.md 分析6）
 	xs := make([]float64, 30)
 	ys := make([]float64, 30)
 	for i := range xs {

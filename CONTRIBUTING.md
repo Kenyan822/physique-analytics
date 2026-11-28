@@ -25,7 +25,7 @@ chore/ci-setup
 docs/adr-0003
 ```
 
-要件IDは [docs/01-要件定義.md](docs/01-要件定義.md) の機能ID（T-01, N-02, A-14 など）を指す。
+要件IDは [docs/02-requirements/01-overview.md](docs/02-requirements/01-overview.md) の機能ID（T-01, N-02, A-14 など）を指す。
 
 ## コミットメッセージ
 
@@ -71,7 +71,7 @@ scope は `ios` / `web` / `analysis` / `ci` / `adr` など。
 
 親issueの本文に `- [ ] #2` の形式でタスクリストを書くと、GitHub が進捗を自動でトラッキングする。
 
-Milestone は Phase（[docs/01-要件定義.md](docs/01-要件定義.md) §8）に対応させる。
+Milestone は Phase（[docs/02-requirements/01-overview.md](docs/02-requirements/01-overview.md) §8）に対応させる。
 
 ## Pull Request
 
@@ -100,7 +100,7 @@ Milestone は Phase（[docs/01-要件定義.md](docs/01-要件定義.md) §8）�
 | DB アクセス層 | **必須** |
 | UI（Web / iOS） | 任意 |
 
-分析ロジックは TDEE推定・e1RM計算・MEV/MRV判定の仕様が [docs/03-分析ロジック.md](docs/03-分析ロジック.md) に明文化されているため、**仕様がそのままテストケースになる**。TDD が最も機能する領域。
+分析ロジックは TDEE推定・e1RM計算・MEV/MRV判定の仕様が [docs/02-requirements/02-analytics-rules.md](docs/02-requirements/02-analytics-rules.md) に明文化されているため、**仕様がそのままテストケースになる**。TDD が最も機能する領域。
 
 UI のテストは費用対効果が低いため必須としない。
 
@@ -117,7 +117,7 @@ cd reference && pytest analysis/tests -v    # Phase 0 プロトタイプ（検�
 
 ## 設計上の決定は ADR に残す
 
-トレードオフのある決定、覆すコストの高い決定は [docs/adr/](docs/adr/) に記録する。
+トレードオフのある決定、覆すコストの高い決定は [docs/06-adr/](docs/06-adr/) に記録する。
 
 **全ての決定に書くわけではない。** 自明な選択（Prettier導入など）や簡単に覆せる決定には書かない。年に5〜10本が目安。
 
@@ -125,7 +125,7 @@ cd reference && pytest analysis/tests -v    # Phase 0 プロトタイプ（検�
 
 **TypeScript / Node.js では pnpm を使う。** `npm` / `yarn` は使わない。
 
-`package.json` の `packageManager` フィールドと `preinstall: only-allow pnpm` で強制しているため、`npm install` を実行するとエラーになる。理由は [06-技術選定.md](docs/06-技術選定.md) を参照。
+`package.json` の `packageManager` フィールドと `preinstall: only-allow pnpm` で強制しているため、`npm install` を実行するとエラーになる。理由は [技術選定](docs/03-architecture/04-tech-stack.md) を参照。
 
 ## ローカル開発
 
@@ -141,4 +141,4 @@ mypy analysis/
 pytest analysis/tests -v
 ```
 
-個人の実データは `private/` 配下にあり、リポジトリには含まれない（[ADR-0002](docs/adr/0002-separate-personal-data.md)）。
+個人の実データは `private/` 配下にあり、リポジトリには含まれない（[ADR-0002](docs/06-adr/0002-separate-personal-data.md)）。

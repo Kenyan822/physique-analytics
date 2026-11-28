@@ -1,6 +1,6 @@
 # API（Go）を Cloud Run にデプロイする。
 #
-# 認証は Workload Identity（docs/05-インフラ設計.md §6）。
+# 認証は Workload Identity（docs/03-architecture/03-infrastructure.md §6）。
 # サービスアカウントキーはリポジトリに置かない。
 #
 # DB マイグレーションはデプロイの**前段**で流す（ADR-0016）。

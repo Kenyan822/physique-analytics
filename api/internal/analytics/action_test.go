@@ -63,7 +63,7 @@ func TestWeeklyActions_優先順位(t *testing.T) {
 func TestWeeklyActions_歩数の低下は停滞より先に出す(t *testing.T) {
 	t.Parallel()
 
-	// 「摂取を削る前に歩数を確認する」を順序で表す（docs/03-分析ロジック.md）
+	// 「摂取を削る前に歩数を確認する」を順序で表す（docs/02-requirements/02-analytics-rules.md）
 	ds := []analytics.Detection{
 		{Kind: analytics.StallWeightPlateau},
 		{Kind: analytics.StallStepsDrop},
