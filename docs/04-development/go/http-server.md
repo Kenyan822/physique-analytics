@@ -109,6 +109,10 @@ API_KEY_SENT: True
 
 ## 提供者を替えるときに変わるのは「形」であって「構造」ではない
 
+> **2026-11-28 に、このコード（`internal/vision`・`POST /v1/meals/estimate`）は消した。** 写真からの推定は
+> 推定ジョブ（Claude Code + MCP）に置き換えた（[ADR-0019](../../06-adr/0019-meal-agent.md)・#379）。
+> 学んだことは今も当てはまるので、記録として残している。
+
 写真からの PFC 推定を Anthropic から Gemini に移した（[#301](https://github.com/Kenyan822/physique-analytics/issues/301)）。
 `Config` / `Request` / `Estimate` と `Estimate()` / `Enabled()` はそのままで、
 ハンドラ側は1文字も変えていない。**変わったのは送る JSON と読む JSON だけ。**
