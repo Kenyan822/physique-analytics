@@ -12,6 +12,8 @@ import (
 // openapi.yaml のスキーマ制約。生成コードは数値の範囲を検証しないので手で見る。
 const (
 	maxWeightKg = 500
+	// maxAssistKg は自重の補助（負の weightKg）の上限（#405）。DB の CHECK と同じ値
+	maxAssistKg = 200
 	maxReps     = 100
 	maxRIR      = 10
 	maxSetNo    = 1000
@@ -212,7 +214,9 @@ func validateSet(in openapi.WorkoutSetInput) string {
 	switch {
 	case in.SetNo < 1 || in.SetNo > maxSetNo:
 		return fmt.Sprintf("setNo が範囲外: %d（1 以上）", in.SetNo)
-	case in.WeightKg < 0 || in.WeightKg > maxWeightKg:
+	case in.Bodyweight != nil && *in.Bodyweight && (in.WeightKg < -maxAssistKg || in.WeightKg > maxWeightKg):
+		return fmt.Sprintf("weightKg が範囲外: %v（自重は -%d〜%d。負は補助）", in.WeightKg, maxAssistKg, maxWeightKg)
+	case (in.Bodyweight == nil || !*in.Bodyweight) && (in.WeightKg < 0 || in.WeightKg > maxWeightKg):
 		return fmt.Sprintf("weightKg が範囲外: %v（0〜%d）", in.WeightKg, maxWeightKg)
 	case in.Reps < 0 || in.Reps > maxReps:
 		return fmt.Sprintf("reps が範囲外: %d（0〜%d）", in.Reps, maxReps)
@@ -227,8 +231,10 @@ func toSetInput(in openapi.WorkoutSetInput) repository.SetInput {
 	return repository.SetInput{
 		ID:         in.Id,
 		ExerciseID: in.ExerciseId,
-		SetNo:      in.SetNo,
-		WeightKg:   in.WeightKg,
+		// **送らなければ nil。** その日のその種目の最後の塊に入る（古いクライアント・#406）
+		SessionExerciseID: in.SessionExerciseId,
+		SetNo:             in.SetNo,
+		WeightKg:          in.WeightKg,
 		// **既定は false。** 送ってこないクライアントは今までどおり
 		Bodyweight: in.Bodyweight != nil && *in.Bodyweight,
 		Reps:       in.Reps,
@@ -270,13 +276,27 @@ func setValidationFailed(field, message string) openapi.CreateWorkoutSet422Appli
 // ReplaceSessionExercises はその日の種目リストを並び順ごと全置換する。
 //
 // 追加・削除・並べ替えを個別に受けない。ドラッグ中の中間状態で順序が壊れるため（#242）。
+//
+// items（塊つき・#406）があればそちら、無ければ古いクライアントの exerciseIds を使う。
 func (s *Server) ReplaceSessionExercises(ctx context.Context, req openapi.ReplaceSessionExercisesRequestObject) (openapi.ReplaceSessionExercisesResponseObject, error) {
-	// exerciseIds が無いのと空配列は別。無いのは送り忘れで、空配列は「全部外す」
-	if req.Body == nil || req.Body.ExerciseIds == nil {
-		return exercisesValidationFailed("exerciseIds が無い"), nil
+	// 無いのと空配列は別。無いのは送り忘れで、空配列は「全部外す」
+	if req.Body == nil || (req.Body.Items == nil && req.Body.ExerciseIds == nil) {
+		return exercisesValidationFailed("items（または exerciseIds）が無い"), nil
 	}
 
-	items, err := s.workouts.ReplaceSessionExercises(ctx, req.SessionId, req.Body.ExerciseIds)
+	var (
+		items []openapi.SessionExercise
+		err   error
+	)
+	if req.Body.Items != nil {
+		blocks := make([]repository.BlockInput, 0, len(*req.Body.Items))
+		for _, it := range *req.Body.Items {
+			blocks = append(blocks, repository.BlockInput{ID: it.Id, ExerciseID: it.ExerciseId})
+		}
+		items, err = s.workouts.ReplaceSessionBlocks(ctx, req.SessionId, blocks)
+	} else {
+		items, err = s.workouts.ReplaceSessionExercises(ctx, req.SessionId, *req.Body.ExerciseIds)
+	}
 	switch {
 	case repository.IsNotFound(err):
 		return openapi.ReplaceSessionExercises404ApplicationProblemPlusJSONResponse{

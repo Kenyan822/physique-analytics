@@ -259,6 +259,57 @@ func TestWorkoutSet_追加と更新と削除ができる(t *testing.T) {
 	}
 }
 
+// **補助（負の加重）は自重のときだけ**（#405）。自重でない種目の負の重さは
+// 打ち間違いでしかない。極端な補助（-200 未満）も打ち間違いとして弾く
+func TestWorkoutSet_負の重さは自重のときだけ入る(t *testing.T) {
+	t.Parallel()
+
+	tests := []struct {
+		name       string
+		weight     float32
+		bodyweight bool
+		wantErr    bool
+	}{
+		{"自重で補助20kg", -20, true, false},
+		{"自重で補助200kgちょうど", -200, true, false},
+		{"自重で補助が極端", -200.5, true, true},
+		{"自重でなければ負は入らない", -1, false, true},
+		{"自重でなければ0は入る", 0, false, false},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			ctx := t.Context()
+			tx := testdb.Begin(t)
+			repo := repository.NewWorkout(tx)
+			pull := firstExercise(t, repository.NewExercise(tx), openapi.Lats)
+
+			s, err := repo.CreateSession(ctx, repository.SessionInput{Date: jstDate(2026, 9, 13)})
+			if err != nil {
+				t.Fatalf("CreateSession: %v", err)
+			}
+
+			set, err := repo.CreateSet(ctx, s.Id, repository.SetInput{
+				ExerciseID: pull.Id, SetNo: 1, WeightKg: tt.weight,
+				Bodyweight: tt.bodyweight, Reps: 8, RIR: ptr(2),
+			})
+			if tt.wantErr {
+				if !repository.IsCheckViolation(err) {
+					t.Errorf("err = %v, want CHECK 違反", err)
+				}
+				return
+			}
+			if err != nil {
+				t.Fatalf("CreateSet: %v", err)
+			}
+			if set.WeightKg != tt.weight {
+				t.Errorf("weightKg = %v, want %v", set.WeightKg, tt.weight)
+			}
+		})
+	}
+}
+
 // 同じセッション内で setNo は重複できない（マイグレーション 000001 の部分ユニーク）
 func TestWorkoutSet_同じsetNoは重複できない(t *testing.T) {
 	t.Parallel()

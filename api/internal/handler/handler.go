@@ -45,6 +45,7 @@ type WorkoutRepository interface {
 	UpdateSet(ctx context.Context, id uuid.UUID, in repository.SetInput) (openapi.WorkoutSet, error)
 	DeleteSet(ctx context.Context, id uuid.UUID) error
 	ReplaceSessionExercises(ctx context.Context, sessionID uuid.UUID, exerciseIDs []uuid.UUID) ([]openapi.SessionExercise, error)
+	ReplaceSessionBlocks(ctx context.Context, sessionID uuid.UUID, items []repository.BlockInput) ([]openapi.SessionExercise, error)
 	LastPerformance(ctx context.Context, exerciseID uuid.UUID, before *openapi_types.Date) (repository.LastPerformanceResult, error)
 }
 

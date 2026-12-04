@@ -82,6 +82,32 @@ func TestUsableForE1RM(t *testing.T) {
 	}
 }
 
+// 補助（アシスト懸垂）は負の加重で入る（#405）。補助が体重以上だと
+// 実際の負荷が 0 以下になる。そのセットは e1RM・トン数の対象にしない
+func TestUsableLoad(t *testing.T) {
+	t.Parallel()
+
+	tests := []struct {
+		name string
+		kg   float64
+		want bool
+	}{
+		{"通常", 80, true},
+		{"体重 70 から補助 20", 50, true},
+		{"補助が体重と同じ", 0, false},
+		{"補助が体重を上回る", -10, false},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			if got := analytics.UsableLoad(tt.kg); got != tt.want {
+				t.Errorf("UsableLoad(%v) = %v, want %v", tt.kg, got, tt.want)
+			}
+		})
+	}
+}
+
 // 正規化FFMI = LBM/身長m² + 6.1×(1.8 − 身長m)
 func TestNormFFMI(t *testing.T) {
 	t.Parallel()
