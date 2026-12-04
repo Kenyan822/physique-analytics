@@ -81,10 +81,10 @@ func TestExportCsv_workoutsをCSVで返す(t *testing.T) {
 	}
 
 	lines := strings.Split(strings.TrimRight(rec.Body.String(), "\n"), "\n")
-	if lines[0] != "date,exercise,set_no,weight_kg,reps,rir" {
+	if lines[0] != "date,exercise,set_no,weight_kg,reps,rir,bodyweight" {
 		t.Errorf("ヘッダ = %q", lines[0])
 	}
-	if lines[1] != "2026-09-07,ベンチプレス,1,81,5,3" {
+	if lines[1] != "2026-09-07,ベンチプレス,1,81,5,3,false" {
 		t.Errorf("1行目 = %q", lines[1])
 	}
 }

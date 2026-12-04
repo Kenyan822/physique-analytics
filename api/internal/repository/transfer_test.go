@@ -235,3 +235,56 @@ func dateOf(t *testing.T, s string) openapi_types.Date {
 
 	return openapi_types.Date{Time: day(t, s)}
 }
+
+// 自重と補助（負の加重）を書き出して戻せないと、バックアップから補助が消える（#411）
+func TestImportWorkouts_自重と補助を保つ(t *testing.T) {
+	t.Parallel()
+	ctx := t.Context()
+	repo := repository.NewTransfer(testdb.Begin(t))
+
+	got, err := repo.ImportWorkouts(ctx, []csvio.WorkoutRow{
+		{Date: day(t, "2031-12-10"), Exercise: "懸垂", SetNo: 1, WeightKg: -20, Reps: 8, Bodyweight: true},
+		{Date: day(t, "2031-12-10"), Exercise: "懸垂", SetNo: 2, WeightKg: 0, Reps: 6, Bodyweight: true},
+	}, repository.OnDuplicateSkip)
+	if err != nil {
+		t.Fatalf("ImportWorkouts: %v", err)
+	}
+	if got.Imported != 2 || len(got.Errors) != 0 {
+		t.Fatalf("imported=%d errors=%+v", got.Imported, got.Errors)
+	}
+
+	from, to := dateOf(t, "2031-12-10"), dateOf(t, "2031-12-10")
+	out, err := repo.ExportWorkouts(ctx, &from, &to)
+	if err != nil {
+		t.Fatalf("ExportWorkouts: %v", err)
+	}
+	if len(out) != 2 || !out[0].Bodyweight || out[0].WeightKg != -20 || !out[1].Bodyweight {
+		t.Errorf("書き出し = %+v", out)
+	}
+}
+
+// 上書きの取り込みで、自重かどうかも置き換える
+func TestImportWorkouts_overwriteなら自重も上書きする(t *testing.T) {
+	t.Parallel()
+	ctx := t.Context()
+	repo := repository.NewTransfer(testdb.Begin(t))
+
+	row := csvio.WorkoutRow{Date: day(t, "2031-12-11"), Exercise: "懸垂", SetNo: 1, WeightKg: 0, Reps: 8}
+	if _, err := repo.ImportWorkouts(ctx, []csvio.WorkoutRow{row}, repository.OnDuplicateSkip); err != nil {
+		t.Fatal(err)
+	}
+	row.Bodyweight, row.WeightKg = true, -10
+	got, err := repo.ImportWorkouts(ctx, []csvio.WorkoutRow{row}, repository.OnDuplicateOverwrite)
+	if err != nil || got.Imported != 1 || len(got.Errors) != 0 {
+		t.Fatalf("got=%+v err=%v", got, err)
+	}
+
+	from := dateOf(t, "2031-12-11")
+	out, err := repo.ExportWorkouts(ctx, &from, &from)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(out) != 1 || !out[0].Bodyweight || out[0].WeightKg != -10 {
+		t.Errorf("書き出し = %+v", out)
+	}
+}

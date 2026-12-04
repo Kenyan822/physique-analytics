@@ -52,6 +52,8 @@ type WorkoutRow struct {
 	WeightKg float64
 	Reps     int
 	RIR      *int
+	// Bodyweight は自重の種目か。true なら WeightKg は体重への加重（補助なら負）
+	Bodyweight bool
 }
 
 // MeasureRow は measures.csv の1行。
@@ -68,12 +70,13 @@ type MeasureRow struct {
 }
 
 // ヘッダの順序は data/sample/*.csv と同じにする。
+// workouts の bodyweight だけはサンプルに無い（#411）。末尾に足してあり、名前で読む側には影響しない。
 var (
 	dailyHeader = []string{
 		"date", "weight_kg", "bodyfat_pct", "kcal", "protein_g", "fat_g", "carb_g",
 		"sleep_h", "steps", "fatigue", "hrv_ms", "resting_hr", "deep_sleep_min", "note",
 	}
-	workoutHeader = []string{"date", "exercise", "set_no", "weight_kg", "reps", "rir"}
+	workoutHeader = []string{"date", "exercise", "set_no", "weight_kg", "reps", "rir", "bodyweight"}
 	measureHeader = []string{
 		"date", "neck_cm", "shoulder_cm", "chest_cm", "waist_navel_cm",
 		"hip_cm", "arm_r_cm", "thigh_r_cm", "calf_r_cm",
@@ -164,10 +167,15 @@ func ParseWorkouts(r io.Reader) ([]WorkoutRow, []RowError, error) {
 		if err != nil {
 			return WorkoutRow{}, err
 		}
+		// 列が無い・空欄は自重でない。#411 より前の書き出しと data/sample には列が無い
+		bodyweight, err := g.optBool("bodyweight")
+		if err != nil {
+			return WorkoutRow{}, err
+		}
 
 		return WorkoutRow{
 			Date: date, Exercise: exercise, SetNo: setNo,
-			WeightKg: weight, Reps: reps, RIR: rir,
+			WeightKg: weight, Reps: reps, RIR: rir, Bodyweight: bodyweight,
 		}, nil
 	})
 }
@@ -333,6 +341,20 @@ func (g getter) reqInt(name string) (int, error) {
 	return *v, nil
 }
 
+// optBool は空欄を false とする。true / false / 1 / 0 を受け付ける
+func (g getter) optBool(name string) (bool, error) {
+	s := g.raw(name)
+	if s == "" {
+		return false, nil
+	}
+	v, err := strconv.ParseBool(s)
+	if err != nil {
+		return false, fmt.Errorf("%s が true / false ではない: %q", name, s)
+	}
+
+	return v, nil
+}
+
 func (g getter) optString(name string) *string {
 	s := g.raw(name)
 	if s == "" {
@@ -367,6 +389,7 @@ func WriteWorkouts(w io.Writer, rows []WorkoutRow) error {
 			strconv.FormatFloat(r.WeightKg, 'f', -1, 64),
 			strconv.Itoa(r.Reps),
 			is(r.RIR),
+			strconv.FormatBool(r.Bodyweight),
 		}
 	})
 }
@@ -476,8 +499,9 @@ func (r WorkoutRow) Validate() string {
 	switch {
 	case r.SetNo < 1:
 		return fmt.Sprintf("set_no が範囲外: %d（1 以上）", r.SetNo)
-	case r.WeightKg < 0 || r.WeightKg > 9999:
-		return fmt.Sprintf("weight_kg が範囲外: %v", r.WeightKg)
+	// 負は自重の補助だけ。下限は DB の制約（000028）と同じ
+	case r.WeightKg < minWeightKg(r.Bodyweight) || r.WeightKg > 9999:
+		return fmt.Sprintf("weight_kg が範囲外: %v（自重 = %v）", r.WeightKg, r.Bodyweight)
 	case r.Reps < 0:
 		return fmt.Sprintf("reps が範囲外: %d（0 以上）", r.Reps)
 	case r.RIR != nil && (*r.RIR < 0 || *r.RIR > 10):
@@ -485,6 +509,14 @@ func (r WorkoutRow) Validate() string {
 	}
 
 	return ""
+}
+
+func minWeightKg(bodyweight bool) float64 {
+	if bodyweight {
+		return -200
+	}
+
+	return 0
 }
 
 // Validate は値の範囲を確かめる。問題なければ空文字。
