@@ -57,7 +57,7 @@ struct AssistTests {
     @Test("**記録済みの補助は「補助」で正の数として出る**")
     func showsRecordedAssist() async {
         let (m, _) = await model(assistedSession)
-        m.openExerciseIds = [pull]
+        m.openRowIds = [pull]
 
         let d = try! #require(m.drafts.first { $0.recorded })
         #expect(d.bodyweight)
@@ -69,7 +69,7 @@ struct AssistTests {
     @Test("**補助で打つと負にして送る**")
     func sendsNegative() async {
         let (m, t) = await model(emptySession)
-        m.openExerciseIds = [pull]
+        m.openRowIds = [pull]
         let id = try! #require(m.drafts.last?.id)
         m.setBodyweight(true, for: id)
         m.setAssist(true, for: id)
@@ -88,7 +88,7 @@ struct AssistTests {
     @Test("加重なら正のまま送る")
     func sendsPositive() async {
         let (m, t) = await model(emptySession)
-        m.openExerciseIds = [pull]
+        m.openRowIds = [pull]
         let id = try! #require(m.drafts.last?.id)
         m.setBodyweight(true, for: id)
         m.setWeight("10", for: id)
@@ -105,7 +105,7 @@ struct AssistTests {
     @Test("**自重をやめると補助も外れる。** 自重でない負の重さは無い")
     func bodyweightOffClearsAssist() async {
         let (m, _) = await model(emptySession)
-        m.openExerciseIds = [pull]
+        m.openRowIds = [pull]
         let id = try! #require(m.drafts.last?.id)
         m.setBodyweight(true, for: id)
         m.setAssist(true, for: id)
@@ -118,7 +118,7 @@ struct AssistTests {
     @Test("記録済みの補助を加重に直すと PATCH で正にする")
     func togglesRecorded() async {
         let (m, t) = await model(assistedSession)
-        m.openExerciseIds = [pull]
+        m.openRowIds = [pull]
         let id = try! #require(m.drafts.first { $0.recorded }?.id)
         t.responses = [(Data(set(1, 20, bodyweight: true).utf8), 200)]
 
@@ -148,7 +148,7 @@ struct AssistTests {
     @Test("**前回が補助なら、初期値も補助で入る**（T-02）")
     func prefillsAssist() async {
         let (m, t) = await model(emptySession)
-        m.openExerciseIds = [pull]
+        m.openRowIds = [pull]
         t.responses = [(Data(lastWith(set(1, -20, bodyweight: true)).utf8), 200)]
 
         await m.loadLast(for: pull)

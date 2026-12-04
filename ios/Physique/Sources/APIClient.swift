@@ -177,15 +177,16 @@ struct APIClient: Sendable {
     ///
     /// **追加・削除・並べ替えを分けない。** ドラッグ中の中間状態で順序が壊れる
     func replaceSessionExercises(
-        sessionId: UUID, exerciseIds: [UUID]
+        sessionId: UUID, items: [SessionExerciseItemInput]
     ) async throws -> [SessionExercise] {
-        struct Body: Encodable { let exerciseIds: [UUID] }
+        // **塊（行）で送る**（#406）。exerciseIds だと同じ種目を2行並べられない
+        struct Body: Encodable { let items: [SessionExerciseItemInput] }
         struct Response: Decodable { let items: [SessionExercise] }
 
         return try await request(
             Response.self, "PUT",
             "/v1/workout-sessions/\(escape(sessionId.uuidString))/exercises",
-            body: Body(exerciseIds: exerciseIds)
+            body: Body(items: items)
         ).items
     }
 

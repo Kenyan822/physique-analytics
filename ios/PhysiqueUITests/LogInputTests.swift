@@ -111,6 +111,30 @@ final class LogInputTests: XCTestCase {
         XCTAssertTrue(weights.element(boundBy: 1).isHittable, "2つ目が押せること")
     }
 
+    /// #406。**最初にベンチ、最後にもう一度軽くベンチ。** 同じ種目を足すと別の行になる
+    func test_同じ種目を足すと2行並ぶ() {
+        addFromRoutine(0)
+        addFromRoutine(0)
+
+        let rows = app.buttons.matching(identifier: "routineRow")
+        XCTAssertTrue(rows.firstMatch.waitForExistence(timeout: UITimeout.slow), "種目が出ること")
+        XCTAssertEqual(rows.count, 2, "同じ種目が2行並ぶこと")
+
+        // **それぞれに入力欄がある。** 2行目が1行目の入力欄を共有していないこと
+        let weights = app.textFields.matching(identifier: "weightInput")
+        XCTAssertTrue(weights.firstMatch.waitForExistence(timeout: UITimeout.normal))
+        XCTAssertEqual(weights.count, 2, "行ごとに入力欄が出ること")
+
+        // **2行目も押せること**（#202）。末尾に入るので画面外から始まりうる
+        let second = rows.element(boundBy: 1)
+        var tries = 0
+        while !second.isHittable, tries < 6 {
+            app.swipeUp()
+            tries += 1
+        }
+        XCTAssertTrue(second.isHittable, "2行目が押せる位置に来ること")
+    }
+
     func test_種目を足す場所からカテゴリ別に選べる() {
         let add = app.buttons["addExercise"]
         XCTAssertTrue(add.waitForExistence(timeout: UITimeout.slow), "種目を足すが出ること")
