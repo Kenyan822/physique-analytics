@@ -61,3 +61,49 @@ rows, err := r.db.Query(ctx, q, sessionID, list) // ... exercise_id <> all($2::u
 422 なので、**書く前に `count(*)` で数えて**、合わなければ `ErrInvalid` を返す。
 repository は HTTP を知らないので、`errors.Is(err, repository.ErrInvalid)` をハンドラが 422 に写す
 （`ErrNotFound` → 404 と同じ作り）。
+
+## 自然キーを主キーから外すときは、子に複合外部キーを張る
+
+**状況**: 同じ日に同じ種目を2行並べられるようにした（#406）。`session_exercises` の主キー
+`(session_id, exercise_id)` をやめて `id` にし、セットに `session_exercise_id` を足した。
+
+**判断**: 単独の外部キーではなく、複合外部キーにした。
+
+```sql
+alter table session_exercises
+  add constraint session_exercises_id_session_exercise_key unique (id, session_id, exercise_id);
+
+alter table workout_sets
+  add constraint workout_sets_session_exercise_fkey
+  foreign key (session_exercise_id, session_id, exercise_id)
+  references session_exercises (id, session_id, exercise_id)
+  on delete set null (session_exercise_id);
+```
+
+**理由**:
+
+- `session_exercise_id` だけを参照すると、**別の日の塊や、ベンチのセットがスクワットの塊に入る**のを
+  DB が止めない。セット側も `session_id` と `exercise_id` を持っているので、3列で参照させれば
+  「同じセッション・同じ種目の塊」しか指せなくなる。参照先には3列の `unique` が要る（`id` が主キーでも）
+- `session_exercise_id` が null の行は検査されない（既定の `match simple`）。塊を持たないセットを許せる
+- **`on delete set null (列)` は Postgres 15 から。** 列を書かないと3列とも null にしようとし、
+  `session_id` の `not null` で失敗する。本番も手元も 17 なので使えた
+
+## 同じ文の CTE で作った行を、外部キーで指せる
+
+全置換を1文にしているので（上の節）、塊を作る `insert` と、塊の無いセットをその塊に埋める
+`update` が同じ文に入る。
+
+```sql
+with items as (...),
+upsert as (insert into session_exercises ... on conflict (id) do update ...),
+removed as (delete from session_exercises where ... id <> all($2::uuid[]))
+update workout_sets s set session_exercise_id = (select i.id from items i ...) ...
+```
+
+CTE の各文は**同じスナップショット**を見るので、`update` からは `upsert` が入れた行は見えない。
+それでも外部キーは通る。**外部キーの検査（RI トリガ）は文の終わりに走る**ので、その時点では
+塊ができている。見えないのは `select` で引いた場合で、ここでは id を `items`（入力）から取っているので困らない。
+
+Go の側は、id を**サーバで先に振る**（`uuid.New()`）。`gen_random_uuid()` に任せると、
+同じ文の中で「今作った塊の id」を `update` に渡す手段が無い。

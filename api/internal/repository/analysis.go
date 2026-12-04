@@ -99,8 +99,11 @@ func (r *Analysis) DailySeries(ctx context.Context, from, to openapi_types.Date)
 // 自重の種目（懸垂・ディップス）は weight_kg に入れる数字が無い。
 // 0 のまま集計すると、何セットやってもトン数も e1RM も 0 になる。
 //
-//	自重      →  その日の体重 + weight_kg（加重のぶん）
+//	自重      →  その日の体重 + weight_kg（加重は正・補助は負。#405）
 //	それ以外  →  weight_kg
+//
+// 補助が体重以上だと 0 以下になる。**トン数では greatest(…, 0) で 0 に倒す**
+// （analytics.UsableLoad と同じ判断。引き算にすると実態より低く出る）。
 //
 // **体重はその日以前の直近を使う。** 毎日測っているとは限らない。
 // 1つも無ければ null になり、`bodyweightKnown` で行ごと外す。
@@ -133,7 +136,7 @@ type DailyTonnage struct {
 // 「記録し忘れた日」が同じになり、相関が歪む。
 func (r *Analysis) DailyTonnage(ctx context.Context, from, to openapi_types.Date) ([]DailyTonnage, error) {
 	q := fmt.Sprintf(`
-		select s.date, sum((%[1]s) * ws.reps) as tonnage
+		select s.date, sum(greatest(%[1]s, 0) * ws.reps) as tonnage
 		from workout_sets ws
 		join workout_sessions s on s.id = ws.session_id
 		where ws.deleted_at is null and s.deleted_at is null
@@ -180,7 +183,7 @@ func (r *Analysis) WeeklyVolume(ctx context.Context, from, to openapi_types.Date
 	q := fmt.Sprintf(`
 		select e.muscle_group,
 		       count(*)::int as sets,
-		       coalesce(sum((%[1]s) * s.reps), 0)::float8 as tonnage
+		       coalesce(sum(greatest(%[1]s, 0) * s.reps), 0)::float8 as tonnage
 		from workout_sets s
 		join workout_sessions ws on ws.id = s.session_id and ws.deleted_at is null
 		join exercises e on e.id = s.exercise_id
@@ -260,7 +263,7 @@ func (r *Analysis) ExerciseHistory(ctx context.Context, exerciseID uuid.UUID, fr
 		if err := rows.Scan(&date, &weight, &reps, &rir); err != nil {
 			return nil, fmt.Errorf("種目の履歴を読めない: %w", err)
 		}
-		if !analytics.UsableForE1RM(reps, rir) {
+		if !analytics.UsableForE1RM(reps, rir) || !analytics.UsableLoad(float64(weight)) {
 			continue
 		}
 

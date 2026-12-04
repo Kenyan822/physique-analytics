@@ -4,6 +4,8 @@ import (
 	"strings"
 	"testing"
 
+	openapi_types "github.com/oapi-codegen/runtime/types"
+
 	"github.com/Kenyan822/physique-analytics/api/gen/openapi"
 	"github.com/Kenyan822/physique-analytics/api/internal/repository"
 	"github.com/Kenyan822/physique-analytics/api/internal/testdb"
@@ -326,5 +328,115 @@ func TestWeeklyVolume_体重が分からない自重はセットだけ数える(
 		if v.TonnageKg != 0 {
 			t.Errorf("トン数 = %v, want 0（重さが分からないので入れない）", v.TonnageKg)
 		}
+	}
+}
+
+// **補助（アシスト）は体重から引く**（#405）。体重 70kg で 20kg の補助なら
+// 実際の負荷は 50kg。補助が体重以上なら負荷は 0 以下になり、トン数には
+// 入れない（引くとトン数が減る）。**セットは数える** —— やった事実は変わらない
+func TestWeeklyVolume_補助は体重から引き負荷が0以下ならトン数に入れない(t *testing.T) {
+	t.Parallel()
+	ctx := t.Context()
+	tx := testdb.Begin(t)
+	repo := repository.NewAnalysis(tx)
+	w := repository.NewWorkout(tx)
+	ex := repository.NewExercise(tx)
+	body := repository.NewBody(tx)
+
+	date := jstDate(2033, 4, 10)
+	if _, err := body.PutDaily(ctx, repository.DailyInput{
+		Date: date, WeightKg: ptr(float32(70)),
+	}); err != nil {
+		t.Fatalf("PutDaily: %v", err)
+	}
+
+	pull := firstExercise(t, ex, openapi.Lats)
+	if _, err := w.CreateSession(ctx, repository.SessionInput{
+		Date: date,
+		Sets: []repository.SetInput{
+			// 補助 20kg 10回 → (70 - 20) × 10 = 500
+			{ExerciseID: pull.Id, SetNo: 1, WeightKg: -20, Bodyweight: true, Reps: 10, RIR: ptr(2)},
+			// 補助 80kg → 負荷 -10。トン数に入れない
+			{ExerciseID: pull.Id, SetNo: 2, WeightKg: -80, Bodyweight: true, Reps: 10, RIR: ptr(2)},
+		},
+	}); err != nil {
+		t.Fatalf("CreateSession: %v", err)
+	}
+
+	got, err := repo.WeeklyVolume(ctx, jstDate(2033, 4, 1), jstDate(2033, 4, 30))
+	if err != nil {
+		t.Fatalf("WeeklyVolume: %v", err)
+	}
+
+	var found bool
+	for _, v := range got {
+		if v.MuscleGroup != pull.MuscleGroup {
+			continue
+		}
+		found = true
+		if v.Sets != 2 {
+			t.Errorf("セット数 = %d, want 2（負荷が 0 以下でもやった事実は数える）", v.Sets)
+		}
+		if v.TonnageKg != 500 {
+			t.Errorf("トン数 = %v, want 500（負荷 0 以下のセットは足しも引きもしない）", v.TonnageKg)
+		}
+	}
+	if !found {
+		t.Fatal("広背筋の行が無い")
+	}
+
+	daily, err := repo.DailyTonnage(ctx, date, date)
+	if err != nil {
+		t.Fatalf("DailyTonnage: %v", err)
+	}
+	if len(daily) != 1 || daily[0].TonnageKg != 500 {
+		t.Errorf("日別トン数 = %+v, want 500 の1件", daily)
+	}
+}
+
+// 補助の e1RM は「体重 − 補助」で計算する。負荷 0 以下のセットは e1RM に入れない
+func TestExerciseHistory_補助は体重から引いてe1RMを出す(t *testing.T) {
+	t.Parallel()
+	ctx := t.Context()
+	tx := testdb.Begin(t)
+	repo := repository.NewAnalysis(tx)
+	w := repository.NewWorkout(tx)
+	ex := repository.NewExercise(tx)
+	body := repository.NewBody(tx)
+
+	day1, day2 := jstDate(2033, 5, 10), jstDate(2033, 5, 17)
+	for _, d := range []openapi_types.Date{day1, day2} {
+		if _, err := body.PutDaily(ctx, repository.DailyInput{
+			Date: d, WeightKg: ptr(float32(70)),
+		}); err != nil {
+			t.Fatalf("PutDaily: %v", err)
+		}
+	}
+
+	pull := firstExercise(t, ex, openapi.Lats)
+	for _, in := range []repository.SessionInput{
+		// E1RM(50, 8, 2) = 66.67
+		{Date: day1, Sets: []repository.SetInput{
+			{ExerciseID: pull.Id, SetNo: 1, WeightKg: -20, Bodyweight: true, Reps: 8, RIR: ptr(2)},
+		}},
+		// 負荷 0 以下しかない日は点を作らない
+		{Date: day2, Sets: []repository.SetInput{
+			{ExerciseID: pull.Id, SetNo: 1, WeightKg: -70, Bodyweight: true, Reps: 8, RIR: ptr(2)},
+		}},
+	} {
+		if _, err := w.CreateSession(ctx, in); err != nil {
+			t.Fatalf("CreateSession: %v", err)
+		}
+	}
+
+	got, err := repo.ExerciseHistory(ctx, pull.Id, jstDate(2033, 5, 1), jstDate(2033, 5, 31))
+	if err != nil {
+		t.Fatalf("ExerciseHistory: %v", err)
+	}
+	if len(got) != 1 {
+		t.Fatalf("件数 = %d, want 1（負荷 0 以下の日は点を作らない）: %+v", len(got), got)
+	}
+	if diff := got[0].BestE1RM - 66.67; diff > 0.01 || diff < -0.01 {
+		t.Errorf("e1RM = %v, want 66.67（(70 - 20) × (1 + 10/30)）", got[0].BestE1RM)
 	}
 }

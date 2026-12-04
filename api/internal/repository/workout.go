@@ -28,8 +28,13 @@ func NewWorkout(db DBTX) *Workout {
 type SetInput struct {
 	ID         *uuid.UUID
 	ExerciseID uuid.UUID
-	SetNo      int
-	WeightKg   float32
+
+	// SessionExerciseID はどの塊（その日の種目の行）のセットか（#406）。
+	// nil なら、その日のその種目の最後の塊に入る（塊を知らない古いクライアント）
+	SessionExerciseID *uuid.UUID
+
+	SetNo    int
+	WeightKg float32
 
 	// Bodyweight は自重の種目か（#335）。立っているときの挙上重量は
 	// **その日の体重 + WeightKg**。WeightKg は加重のぶんになる
@@ -84,12 +89,19 @@ type SessionFilter struct {
 
 const sessionColumns = `id, date, template_id, note, created_at, updated_at, deleted_at`
 
-const setColumns = `id, session_id, exercise_id, set_no, weight_kg, bodyweight, reps, rir,
-	created_at, updated_at, deleted_at`
+const setColumns = `id, session_id, exercise_id, session_exercise_id, set_no, weight_kg,
+	bodyweight, reps, rir, created_at, updated_at, deleted_at`
 
 // join するクエリでは列名が衝突するので別名を付けたものを使う
-const setColumnsPrefixed = `s.id, s.session_id, s.exercise_id, s.set_no, s.weight_kg,
-	s.bodyweight, s.reps, s.rir, s.created_at, s.updated_at, s.deleted_at`
+const setColumnsPrefixed = `s.id, s.session_id, s.exercise_id, s.session_exercise_id, s.set_no,
+	s.weight_kg, s.bodyweight, s.reps, s.rir, s.created_at, s.updated_at, s.deleted_at`
+
+// lastBlockFmt は「そのセッションのその種目の最後の塊」（#406）。
+// 塊を送らない古いクライアントのセットをここに入れる。無ければ null。
+// `%[1]s` にセッション、`%[2]s` に種目の式を入れる
+const lastBlockFmt = `(select se.id from session_exercises se
+	where se.session_id = %[1]s and se.exercise_id = %[2]s
+	order by se.item_order desc limit 1)`
 
 // defaultSessionLimit は limit 未指定時の件数。
 const defaultSessionLimit = 50
@@ -293,16 +305,25 @@ func (r *Workout) CreateSet(ctx context.Context, sessionID uuid.UUID, in SetInpu
 }
 
 // UpdateSet はセットを更新する。
+//
+// 塊（#406）を送らなければ今の塊を保つ。種目を変えたときだけ、変えた種目の
+// 最後の塊に移す（元の塊は別の種目なので、外部キーが通らない）。
 func (r *Workout) UpdateSet(ctx context.Context, id uuid.UUID, in SetInput) (openapi.WorkoutSet, error) {
-	const q = `
+	// 右辺の列は更新前の値を指す
+	q := `
 		update workout_sets
 		set exercise_id = $2, set_no = $3, weight_kg = $4, bodyweight = $5,
-		    reps = $6, rir = $7, updated_at = $8
+		    reps = $6, rir = $7, updated_at = $8,
+		    session_exercise_id = case
+		      when $9::uuid is not null then $9::uuid
+		      when exercise_id = $2 then session_exercise_id
+		      else ` + fmt.Sprintf(lastBlockFmt, "workout_sets.session_id", "$2") + `
+		    end
 		where id = $1 and deleted_at is null
 		returning ` + setColumns
 
 	s, err := scanSet(r.db.QueryRow(ctx, q, id, in.ExerciseID, in.SetNo, in.WeightKg,
-		in.Bodyweight, in.Reps, in.RIR, timeutil.Now()))
+		in.Bodyweight, in.Reps, in.RIR, timeutil.Now(), in.SessionExerciseID))
 	switch {
 	case errors.Is(err, pgx.ErrNoRows):
 		return openapi.WorkoutSet{}, fmt.Errorf("セット %s: %w", id, ErrNotFound)
@@ -333,15 +354,18 @@ func (r *Workout) DeleteSet(ctx context.Context, id uuid.UUID) error {
 }
 
 func (r *Workout) insertSet(ctx context.Context, sessionID uuid.UUID, in SetInput) (openapi.WorkoutSet, error) {
-	const q = `
+	// 塊を指定されたら、それが同じセッション・同じ種目の塊かは複合外部キーが見る（#406）
+	q := `
 		insert into workout_sets
-			(id, session_id, exercise_id, set_no, weight_kg, bodyweight, reps, rir)
-		values (coalesce($1, gen_random_uuid()), $2, $3, $4, $5, $6, $7, $8)
+			(id, session_id, exercise_id, session_exercise_id, set_no, weight_kg, bodyweight, reps, rir)
+		values (coalesce($1, gen_random_uuid()), $2, $3,
+			coalesce($9::uuid, ` + fmt.Sprintf(lastBlockFmt, "$2::uuid", "$3::uuid") + `),
+			$4, $5, $6, $7, $8)
 		on conflict (id) do nothing
 		returning ` + setColumns
 
 	s, err := scanSet(r.db.QueryRow(ctx, q, in.ID, sessionID, in.ExerciseID, in.SetNo,
-		in.WeightKg, in.Bodyweight, in.Reps, in.RIR))
+		in.WeightKg, in.Bodyweight, in.Reps, in.RIR, in.SessionExerciseID))
 	switch {
 	case errors.Is(err, pgx.ErrNoRows) && in.ID != nil:
 		return r.getSet(ctx, *in.ID)
@@ -422,8 +446,8 @@ func scanSession(r row) (openapi.WorkoutSession, error) {
 
 func scanSet(r row) (openapi.WorkoutSet, error) {
 	var s openapi.WorkoutSet
-	err := r.Scan(&s.Id, &s.SessionId, &s.ExerciseId, &s.SetNo, &s.WeightKg, &s.Bodyweight,
-		&s.Reps, &s.Rir, &s.CreatedAt, &s.UpdatedAt, &s.DeletedAt)
+	err := r.Scan(&s.Id, &s.SessionId, &s.ExerciseId, &s.SessionExerciseId, &s.SetNo, &s.WeightKg,
+		&s.Bodyweight, &s.Reps, &s.Rir, &s.CreatedAt, &s.UpdatedAt, &s.DeletedAt)
 	if err != nil {
 		return openapi.WorkoutSet{}, err
 	}
@@ -492,8 +516,8 @@ func (r *Workout) LastPerformance(ctx context.Context, exerciseID uuid.UUID, bef
 			date time.Time
 			s    openapi.WorkoutSet
 		)
-		err := rows.Scan(&date, &s.Id, &s.SessionId, &s.ExerciseId, &s.SetNo, &s.WeightKg,
-			&s.Bodyweight, &s.Reps, &s.Rir, &s.CreatedAt, &s.UpdatedAt, &s.DeletedAt)
+		err := rows.Scan(&date, &s.Id, &s.SessionId, &s.ExerciseId, &s.SessionExerciseId, &s.SetNo,
+			&s.WeightKg, &s.Bodyweight, &s.Reps, &s.Rir, &s.CreatedAt, &s.UpdatedAt, &s.DeletedAt)
 		if err != nil {
 			return LastPerformanceResult{}, fmt.Errorf("前回値を読めない: %w", err)
 		}
@@ -515,22 +539,79 @@ func (r *Workout) LastPerformance(ctx context.Context, exerciseID uuid.UUID, bef
 // ErrInvalid は送られた内容が仕様に合わないことを表す（HTTP では 422）。
 var ErrInvalid = errors.New("入力が仕様に合わない")
 
-// ReplaceSessionExercises はその日の種目リストを並び順ごと全置換する（T-01 / #242）。
+// BlockInput は塊（その日の種目の行）1つの入力（#406）。
+type BlockInput struct {
+	// ID は塊の id。nil ならサーバが振る。無い id ならその id で作る
+	ID         *uuid.UUID
+	ExerciseID uuid.UUID
+}
+
+// ReplaceSessionExercises は塊を知らない古いクライアント向けの全置換（T-01 / #242）。
 //
-// 追加・削除・並べ替えを分けないのは、ドラッグ中の中間状態で順序が壊れるため。
-// セットを記録済みの種目を外す指定は ErrInvalid。記録が宙に浮く。
+// 種目ごとに**既存の最初の塊**を使い、ReplaceSessionBlocks に渡す。塊の id が
+// 変わらないので、そこに属するセットはそのまま残る。同じ種目の重複は今までどおり
+// ErrInvalid。2つ目以降の塊は送られなかった扱いで消える（セットがあれば ErrInvalid）。
 func (r *Workout) ReplaceSessionExercises(ctx context.Context, sessionID uuid.UUID, exerciseIDs []uuid.UUID) ([]openapi.SessionExercise, error) {
-	// **`any($1)` に []uuid.UUID を渡さない。** QueryExecModeExec では pgx が
-	// 要素の型を解決できない（routine.go の LastForExercises と同じ）。
-	// 空でも nil にしない。nil は NULL になり、`<> all(NULL)` が全行を落とす
-	list := make([]string, 0, len(exerciseIDs))
 	seen := make(map[uuid.UUID]struct{}, len(exerciseIDs))
 	for _, id := range exerciseIDs {
 		if _, dup := seen[id]; dup {
 			return nil, fmt.Errorf("種目 %s が重複している: %w", id, ErrInvalid)
 		}
 		seen[id] = struct{}{}
-		list = append(list, id.String())
+	}
+
+	current, err := r.listSessionExercises(ctx, sessionID)
+	if err != nil {
+		return nil, err
+	}
+	first := make(map[uuid.UUID]uuid.UUID, len(current))
+	for _, it := range current {
+		if _, ok := first[it.ExerciseId]; !ok {
+			first[it.ExerciseId] = it.Id
+		}
+	}
+
+	items := make([]BlockInput, 0, len(exerciseIDs))
+	for _, ex := range exerciseIDs {
+		in := BlockInput{ExerciseID: ex}
+		if id, ok := first[ex]; ok {
+			in.ID = &id
+		}
+		items = append(items, in)
+	}
+
+	return r.ReplaceSessionBlocks(ctx, sessionID, items)
+}
+
+// ReplaceSessionBlocks はその日の種目リストを塊ごと・並び順ごと全置換する（#242 / #406）。
+//
+// 追加・削除・並べ替えを分けないのは、ドラッグ中の中間状態で順序が壊れるため。
+// 次は ErrInvalid:
+//   - 存在しない種目、同じ塊 id の重複
+//   - 別のセッションの塊、塊の種目を変える指定
+//   - 生きているセットのある塊を外す。塊を持たないセットの種目を1つも残さない
+//
+// 塊を持たないセット（塊ができる前に記録したもの）は、その種目の最初の塊に入れる。
+func (r *Workout) ReplaceSessionBlocks(ctx context.Context, sessionID uuid.UUID, items []BlockInput) ([]openapi.SessionExercise, error) {
+	// **`any($1)` に []uuid.UUID を渡さない。** QueryExecModeExec では pgx が
+	// 要素の型を解決できない（routine.go の LastForExercises と同じ）。
+	// 空でも nil にしない。nil は NULL になり、`<> all(NULL)` が全行を落とす
+	ids := make([]string, 0, len(items))
+	exercises := make([]string, 0, len(items))
+	given := make(map[uuid.UUID]uuid.UUID, len(items)) // 塊 id → 種目
+	distinct := make(map[uuid.UUID]struct{}, len(items))
+	for _, it := range items {
+		id := uuid.New()
+		if it.ID != nil {
+			id = *it.ID
+			if _, dup := given[id]; dup {
+				return nil, fmt.Errorf("塊 %s が重複している: %w", id, ErrInvalid)
+			}
+			given[id] = it.ExerciseID
+		}
+		ids = append(ids, id.String())
+		exercises = append(exercises, it.ExerciseID.String())
+		distinct[it.ExerciseID] = struct{}{}
 	}
 
 	var exists bool
@@ -545,62 +626,112 @@ func (r *Workout) ReplaceSessionExercises(ctx context.Context, sessionID uuid.UU
 	// 外部キー違反のままだと 500 になるので、先に引いて 422 にする
 	var known int
 	const qe = `select count(*) from exercises where id = any($1::uuid[]) and deleted_at is null`
-	if err := r.db.QueryRow(ctx, qe, list).Scan(&known); err != nil {
+	if err := r.db.QueryRow(ctx, qe, exercises).Scan(&known); err != nil {
 		return nil, fmt.Errorf("種目を確認できない: %w", err)
 	}
-	if known != len(list) {
+	if known != len(distinct) {
 		return nil, fmt.Errorf("存在しない種目が含まれている: %w", ErrInvalid)
 	}
 
-	const qd = `
-		select distinct exercise_id from workout_sets
-		where session_id = $1 and deleted_at is null and exercise_id <> all($2::uuid[])`
-
-	rows, err := r.db.Query(ctx, qd, sessionID, list)
-	if err != nil {
-		return nil, fmt.Errorf("記録済みの種目を確認できない: %w", err)
+	if err := r.checkGivenBlocks(ctx, sessionID, given); err != nil {
+		return nil, err
 	}
-	defer rows.Close()
-
-	var recorded []uuid.UUID
-	for rows.Next() {
-		var id uuid.UUID
-		if err := rows.Scan(&id); err != nil {
-			return nil, fmt.Errorf("記録済みの種目を読めない: %w", err)
-		}
-		recorded = append(recorded, id)
-	}
-	if err := rows.Err(); err != nil {
-		return nil, fmt.Errorf("記録済みの種目を読めない: %w", err)
-	}
-	rows.Close()
-	if len(recorded) > 0 {
-		return nil, fmt.Errorf("セットを記録済みの種目は外せない: %v: %w", recorded, ErrInvalid)
+	if err := r.checkRecordedKept(ctx, sessionID, ids, exercises); err != nil {
+		return nil, err
 	}
 
 	// **1文で書く。** トランザクションを持たない（DBTX に Begin が無い）ので、
-	// 消してから入れる2文だと、間で失敗したときにリストが空になる。
-	// delete は insert の前のスナップショットを見るので、残す種目は消えない
+	// 消してから入れる複数文だと、間で失敗したときにリストが壊れる。
+	// 各 CTE は同じスナップショットを見るので、残す塊は消えない。
+	// セットの塊の外部キーは文の終わりに確かめられるので、同じ文で作った塊を指せる
 	const qw = `
-		with upsert as (
-			insert into session_exercises (session_id, exercise_id, item_order)
-			select $1, t.id, t.ord
-			from unnest($2::uuid[]) with ordinality as t(id, ord)
-			on conflict (session_id, exercise_id) do update set item_order = excluded.item_order
+		with items as (
+			select t.id, t.exercise_id, t.ord
+			from unnest($2::uuid[], $3::uuid[]) with ordinality as t(id, exercise_id, ord)
+		),
+		upsert as (
+			insert into session_exercises (id, session_id, exercise_id, item_order)
+			select id, $1, exercise_id, ord from items
+			on conflict (id) do update set item_order = excluded.item_order
+		),
+		removed as (
+			delete from session_exercises
+			where session_id = $1 and id <> all($2::uuid[])
 		)
-		delete from session_exercises
-		where session_id = $1 and exercise_id <> all($2::uuid[])`
+		update workout_sets s
+		set session_exercise_id = (
+		      select i.id from items i where i.exercise_id = s.exercise_id order by i.ord limit 1),
+		    updated_at = $4
+		where s.session_id = $1 and s.deleted_at is null and s.session_exercise_id is null
+		  and s.exercise_id = any($3::uuid[])`
 
-	if _, err := r.db.Exec(ctx, qw, sessionID, list); err != nil {
+	if _, err := r.db.Exec(ctx, qw, sessionID, ids, exercises, timeutil.Now()); err != nil {
 		return nil, fmt.Errorf("種目リストを保存できない: %w", err)
 	}
 
 	return r.listSessionExercises(ctx, sessionID)
 }
 
+// checkGivenBlocks は、送られた塊 id のうち既にあるものが、このセッションの
+// 同じ種目の塊かを見る。別のセッションの塊を upsert で書き換えないため
+func (r *Workout) checkGivenBlocks(ctx context.Context, sessionID uuid.UUID, given map[uuid.UUID]uuid.UUID) error {
+	list := make([]string, 0, len(given))
+	for id := range given {
+		list = append(list, id.String())
+	}
+
+	const q = `select id, session_id, exercise_id from session_exercises where id = any($1::uuid[])`
+	rows, err := r.db.Query(ctx, q, list)
+	if err != nil {
+		return fmt.Errorf("塊を確認できない: %w", err)
+	}
+	defer rows.Close()
+
+	for rows.Next() {
+		var id, sid, ex uuid.UUID
+		if err := rows.Scan(&id, &sid, &ex); err != nil {
+			return fmt.Errorf("塊を読めない: %w", err)
+		}
+		if sid != sessionID {
+			return fmt.Errorf("塊 %s は別のセッションのもの: %w", id, ErrInvalid)
+		}
+		if ex != given[id] {
+			return fmt.Errorf("塊 %s の種目は変えられない: %w", id, ErrInvalid)
+		}
+	}
+	if err := rows.Err(); err != nil {
+		return fmt.Errorf("塊を読めない: %w", err)
+	}
+
+	return nil
+}
+
+// checkRecordedKept は、生きているセットが宙に浮かないかを見る。
+// 塊のあるセットはその塊が残ること、塊の無いセットはその種目の塊が1つは残ること
+func (r *Workout) checkRecordedKept(ctx context.Context, sessionID uuid.UUID, ids, exercises []string) error {
+	const q = `
+		select exists (
+			select 1 from workout_sets
+			where session_id = $1 and deleted_at is null
+			  and case when session_exercise_id is null
+			           then exercise_id <> all($3::uuid[])
+			           else session_exercise_id <> all($2::uuid[]) end
+		)`
+
+	var orphan bool
+	if err := r.db.QueryRow(ctx, q, sessionID, ids, exercises).Scan(&orphan); err != nil {
+		return fmt.Errorf("記録済みの塊を確認できない: %w", err)
+	}
+	if orphan {
+		return fmt.Errorf("セットを記録済みの種目（塊）は外せない: %w", ErrInvalid)
+	}
+
+	return nil
+}
+
 func (r *Workout) listSessionExercises(ctx context.Context, sessionID uuid.UUID) ([]openapi.SessionExercise, error) {
 	const q = `
-		select se.exercise_id, e.name, e.muscle_group, se.item_order
+		select se.id, se.exercise_id, e.name, e.muscle_group, se.item_order
 		from session_exercises se
 			join exercises e on e.id = se.exercise_id
 		where se.session_id = $1
@@ -615,7 +746,7 @@ func (r *Workout) listSessionExercises(ctx context.Context, sessionID uuid.UUID)
 	items := make([]openapi.SessionExercise, 0, 8)
 	for rows.Next() {
 		var it openapi.SessionExercise
-		if err := rows.Scan(&it.ExerciseId, &it.ExerciseName, &it.MuscleGroup, &it.ItemOrder); err != nil {
+		if err := rows.Scan(&it.Id, &it.ExerciseId, &it.ExerciseName, &it.MuscleGroup, &it.ItemOrder); err != nil {
 			return nil, fmt.Errorf("種目リストを読めない: %w", err)
 		}
 		items = append(items, it)
