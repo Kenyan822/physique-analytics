@@ -1,6 +1,30 @@
 import { describe, expect, it } from "vitest";
 
-import { summarizeByExercise } from "./summary";
+import { setTonnage, summarizeByExercise, weightLabel } from "./summary";
+
+// 自重の種目の加重・補助（#405）。iOS と同じ見出しにする
+describe("weightLabel", () => {
+  it.each([
+    [80, false, "80"],
+    [0, true, "自重"],
+    [10, true, "自重+10"],
+    [-20, true, "補助20"],
+    [-2.5, true, "補助2.5"],
+  ])("%d（自重 %s）→ %s", (kg, bodyweight, want) => {
+    expect(weightLabel(kg, bodyweight)).toBe(want);
+  });
+});
+
+// **補助（負の加重）でトン数を減らさない。** Web は体重を知らないので、
+// 自重の差分が負なら 0 とみなす
+describe("setTonnage", () => {
+  it("通常は重さ × 回数", () => {
+    expect(setTonnage({ weightKg: 80, reps: 5 })).toBe(400);
+  });
+  it("補助は引き算にしない", () => {
+    expect(setTonnage({ weightKg: -20, bodyweight: true, reps: 8 })).toBe(0);
+  });
+});
 
 describe("summarizeByExercise", () => {
   it("種目ごとにセット数とトン数を畳む", () => {

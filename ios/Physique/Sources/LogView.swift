@@ -423,10 +423,26 @@ struct LogView: View {
                     .frame(width: 16, alignment: .trailing)
 
                 box(d, .weight, width: 68, pad: .decimalPad)
-                // **自重のときは「+kg」。** 入れた数字は体重に足す加重分（#335）
-                Text(d.bodyweight ? "+kg" : "kg")
-                    .font(.footnote).foregroundStyle(.secondary)
-                    .frame(width: 26, alignment: .leading)
+                // **自重のときは「加重 / 補助」を押して切り替える**（#335 / #405）。
+                // どちらも正の数で打ち、補助なら負にして送る
+                if d.bodyweight {
+                    Button {
+                        commitFocused()
+                        model.setAssist(!d.assist, for: d.id)
+                    } label: {
+                        Text(d.assist ? "補助" : "加重")
+                            .font(.caption2)
+                            .foregroundStyle(d.assist ? Color.orange : Color.accentColor)
+                            .frame(width: 30, height: Self.boxHeight)
+                            .contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityIdentifier("assistToggle")
+                } else {
+                    Text("kg")
+                        .font(.footnote).foregroundStyle(.secondary)
+                        .frame(width: 26, alignment: .leading)
+                }
                 Text("×").font(.footnote).foregroundStyle(.tertiary).padding(.horizontal, 2)
                 box(d, .reps, width: 56, pad: .numberPad)
                 Text("回").font(.footnote).foregroundStyle(.secondary)

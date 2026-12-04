@@ -78,6 +78,9 @@ final class LogModel {
         /// 自重でやったか（#335）。**種目ではなく行が持つ。**
         /// 同じ懸垂でも、加重の日とそうでない日がある
         var bodyweight = false
+        /// 自重の補助（アシストマシン）か（#405）。**欄には正の数を打つ。**
+        /// 送るときに負にする。自重でない行では常に false
+        var assist = false
         /// サーバ上の番号。**順序と同一性のための内部の値。**
         /// 途中を消すと飛ぶので、そのまま画面に出さない
         var setNo: Int
@@ -92,6 +95,13 @@ final class LogModel {
         var weightKg: Double? { Double(weightText.trimmingCharacters(in: .whitespaces)) }
         var reps: Int? { Int(repsText.trimmingCharacters(in: .whitespaces)) }
         var rir: Int? { Int(rirText.trimmingCharacters(in: .whitespaces)) }
+
+        /// サーバに送る weightKg。**補助なら負**（体重に足す差分なので、補助 20kg = -20）
+        var signedWeightKg: Double? {
+            guard let w = weightKg else { return nil }
+
+            return bodyweight && assist ? -abs(w) : w
+        }
 
         /// **空欄のまま保存しない。** 0kg × 0回 が残ると分析が狂う
         var isComplete: Bool { weightKg != nil && reps != nil }
@@ -124,8 +134,10 @@ final class LogModel {
         var out: [SetDraft] = []
         for ex in ordered + rest {
             out += sets(of: ex).map { s in
-                SetDraft(id: s.id, exerciseId: ex, bodyweight: s.bodyweight, setNo: s.setNo,
-                         weightText: numberText(s.weightKg), repsText: String(s.reps),
+                // **補助は正の数で出す**（#405）。負の数を欄に出すと、打ち直すときに符号を落とす
+                SetDraft(id: s.id, exerciseId: ex, bodyweight: s.bodyweight,
+                         assist: s.bodyweight && s.weightKg < 0, setNo: s.setNo,
+                         weightText: numberText(abs(s.weightKg)), repsText: String(s.reps),
                          rirText: s.rir.map(String.init) ?? "", recorded: true)
             }
             out += unsaved.filter { $0.exerciseId == ex }
@@ -174,6 +186,7 @@ final class LogModel {
             id: UUID(), exerciseId: exerciseId,
             // **直前の行を引き継ぐ。** 自重の種目は全セット自重になる
             bodyweight: prev?.bodyweight ?? false,
+            assist: prev?.assist ?? false,
             setNo: (mine.map(\.setNo).max() ?? 0) + 1,
             weightText: prev?.weightText ?? "", repsText: prev?.repsText ?? "",
             rirText: prev?.rirText ?? "", recorded: false)
@@ -186,11 +199,28 @@ final class LogModel {
     func setBodyweight(_ on: Bool, for id: UUID) {
         guard let i = drafts.firstIndex(where: { $0.id == id }) else { return }
         drafts[i].bodyweight = on
+        // **自重でない負の重さは無い**（サーバも 422 で弾く）
+        if !on { drafts[i].assist = false }
 
-        guard drafts[i].recorded,
-              let w = drafts[i].weightKg, let r = drafts[i].reps else { return }
+        saveToggled(at: i)
+    }
 
-        Task { await updateSet(id: id, weightKg: w, reps: r, rir: drafts[i].rir, bodyweight: on) }
+    /// 加重か補助かを切り替える（#405）。**欄の数字は正のまま**、送るときに符号を付ける。
+    ///
+    /// 記録済みの行も切り替えられる（自重の切り替えと同じ理由）
+    func setAssist(_ on: Bool, for id: UUID) {
+        guard let i = drafts.firstIndex(where: { $0.id == id }), drafts[i].bodyweight else { return }
+        drafts[i].assist = on
+
+        saveToggled(at: i)
+    }
+
+    /// 切り替えを記録済みの行に反映する。未記録なら確定するときに送られる
+    private func saveToggled(at i: Int) {
+        let d = drafts[i]
+        guard d.recorded, let w = d.signedWeightKg, let r = d.reps else { return }
+
+        Task { await updateSet(id: d.id, weightKg: w, reps: r, rir: d.rir, bodyweight: d.bodyweight) }
     }
 
     /// 行を確定する。**欄から離れたときに呼ぶ。**
@@ -203,7 +233,7 @@ final class LogModel {
         // **行が自分で持つ**（#337）。複数の種目が同時に開いているので、
         // 「いま選んでいる種目」では間違った種目に記録される
         let exerciseId = d.exerciseId
-        guard d.isComplete, let w = d.weightKg, let r = d.reps else { return }
+        guard d.isComplete, let w = d.signedWeightKg, let r = d.reps else { return }
 
         if !d.recorded {
             let item = PendingSet(
@@ -267,10 +297,20 @@ final class LogModel {
 
         let body = sets
             .sorted { $0.setNo < $1.setNo }
-            .map { "\(numberText($0.weightKg))×\($0.reps)" }
+            .map { "\(Self.weightLabel($0.weightKg, bodyweight: $0.bodyweight))×\($0.reps)" }
             .joined(separator: " / ")
 
         return "\(JST.displayString(from: date))  \(body)"
+    }
+
+    /// 重さの見出し。自重は「自重」「自重+10」「補助20」（#405）。
+    ///
+    /// **補助を「-20」と出さない。** 負の重さは直感に合わず、加重と見間違える
+    static func weightLabel(_ kg: Double, bodyweight: Bool) -> String {
+        guard bodyweight else { return numberText(kg) }
+        if kg < 0 { return "補助\(numberText(-kg))" }
+
+        return kg == 0 ? "自重" : "自重+\(numberText(kg))"
     }
 
     /// 種目を開く／閉じる。**同じ行を押したら閉じる**（#232）。
@@ -619,7 +659,11 @@ final class LogModel {
                let i = drafts.firstIndex(where: {
                    $0.exerciseId == id && !$0.recorded && $0.weightText.isEmpty
                }) {
-                let w = (top.weightKg / Self.weightStep).rounded() * Self.weightStep
+                // **自重・補助も引き継ぐ**（#405）。重さだけ写すと、補助の 20 が
+                // 加重の 20 として入る
+                let w = (abs(top.weightKg) / Self.weightStep).rounded() * Self.weightStep
+                drafts[i].bodyweight = top.bodyweight
+                drafts[i].assist = top.bodyweight && top.weightKg < 0
                 drafts[i].weightText = numberText(w)
                 drafts[i].repsText = String(top.reps)
                 drafts[i].rirText = top.rir.map(String.init) ?? ""
@@ -758,7 +802,7 @@ final class LogModel {
 
     func describeLastSets(of exerciseId: UUID) -> String {
         (lastByExercise[exerciseId]?.sets ?? [])
-            .map { "\(format($0.weightKg))×\($0.reps)" + ($0.rir.map { "@\($0)" } ?? "") }
+            .map { "\(Self.weightLabel($0.weightKg, bodyweight: $0.bodyweight))×\($0.reps)" + ($0.rir.map { "@\($0)" } ?? "") }
             .joined(separator: "  ")
     }
 
