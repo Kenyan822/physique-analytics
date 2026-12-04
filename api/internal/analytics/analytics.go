@@ -51,6 +51,16 @@ func UsableForE1RM(reps int, rir *int) bool {
 	return reps+*rir <= E1RMMaxReps
 }
 
+// UsableLoad は e1RM・トン数の対象にしてよい負荷かを返す（#405）。
+//
+// 補助（アシスト懸垂）は「体重 − 補助」が負荷になり、補助が体重以上だと
+// 0 以下になる。0 は「何も挙げていない」、負は物理的に意味が無い。
+// トン数に混ぜると引き算になって実態より低く出るので、対象から外す。
+// **セット数には数える**（やった事実は変わらない。判断は呼び出し側）。
+func UsableLoad(kg float64) bool {
+	return kg > 0
+}
+
 // NormFFMI は正規化FFMI を返す。
 //
 //	LBM/身長m² + 6.1×(1.8 − 身長m)

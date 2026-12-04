@@ -30,6 +30,7 @@ type stubWorkouts struct {
 	gotFilter   *repository.SessionFilter
 	gotInput    *repository.SessionInput
 	gotUpdate   *repository.SessionUpdate
+	gotSet      *repository.SetInput
 	gotID       uuid.UUID
 	alreadyMade bool
 
@@ -67,7 +68,8 @@ func (s *stubWorkouts) DeleteSession(_ context.Context, id uuid.UUID) error {
 	return s.deleteErr
 }
 
-func (s *stubWorkouts) CreateSet(_ context.Context, _ uuid.UUID, _ repository.SetInput) (openapi.WorkoutSet, error) {
+func (s *stubWorkouts) CreateSet(_ context.Context, _ uuid.UUID, in repository.SetInput) (openapi.WorkoutSet, error) {
+	s.gotSet = &in
 	return s.set, s.setErr
 }
 
@@ -270,6 +272,48 @@ func TestCreateWorkoutSet_201(t *testing.T) {
 	}
 	if got.SetNo != 1 {
 		t.Errorf("setNo = %d", got.SetNo)
+	}
+}
+
+// **補助（アシスト）は自重のときだけ負で受ける**（#405）。
+// 自重でない負と、-200 未満の極端な補助は打ち間違いとして 422
+func TestCreateWorkoutSet_補助は自重のときだけ負で受ける(t *testing.T) {
+	t.Parallel()
+
+	tests := []struct {
+		name       string
+		weight     float64
+		bodyweight bool
+		want       int
+	}{
+		{"自重で補助20kg", -20, true, http.StatusCreated},
+		{"自重で補助200kg", -200, true, http.StatusCreated},
+		{"自重で補助が極端", -201, true, http.StatusUnprocessableEntity},
+		{"自重でない負", -20, false, http.StatusUnprocessableEntity},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+
+			stub := &stubWorkouts{set: openapi.WorkoutSet{Id: uuid.New(), SetNo: 1}}
+			rec := postJSON(t, workoutServer(stub), http.MethodPost,
+				"/v1/workout-sessions/"+uuid.New().String()+"/sets",
+				map[string]any{
+					"exerciseId": uuid.New().String(), "setNo": 1, "weightKg": tt.weight,
+					"bodyweight": tt.bodyweight, "reps": 8,
+				})
+
+			if rec.Code != tt.want {
+				t.Fatalf("status = %d, want %d (body=%s)", rec.Code, tt.want, rec.Body.String())
+			}
+			if tt.want != http.StatusCreated {
+				return
+			}
+			if stub.gotSet == nil || float64(stub.gotSet.WeightKg) != tt.weight || !stub.gotSet.Bodyweight {
+				t.Errorf("リポジトリに渡った値 = %+v, want weightKg %v の自重", stub.gotSet, tt.weight)
+			}
+		})
 	}
 }
 

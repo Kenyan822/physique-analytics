@@ -313,6 +313,8 @@ func registerAnalysisTools(s *mcp.Server, d Deps) {
 			"検査: blood_tests / blood_test_items。" +
 			"すべて deleted_at による論理削除なので、生きている行だけ見るなら deleted_at is null を付ける。" +
 			"日付は workout_sessions.date / daily_metrics.date など（いずれも JST の日付）。" +
+			"workout_sets.bodyweight が true の行の weight_kg は体重に足す差分（加重は正・補助は負）で、" +
+			"挙上重量はその日以前の直近の daily_metrics.weight_kg + weight_kg。" +
 			"**摂取カロリーと PFC は meals を日付で合計して出す。** daily_metrics にも " +
 			"kcal / protein_g / fat_g / carb_g があるが誰も書かないので常に null。",
 	}, func(ctx context.Context, _ *mcp.CallToolRequest, in queryIn) (*mcp.CallToolResult, queryOut, error) {

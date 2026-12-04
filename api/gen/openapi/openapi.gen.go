@@ -1496,8 +1496,9 @@ type WorkoutSet struct {
 	UpdatedAt time.Time `json:"updatedAt"`
 
 	// WeightKg kg 固定（データモデル参照）。
-	// `bodyweight` が立っているときは**体重に足す追加分**（加重）で、
-	// 自重だけなら 0。
+	// `bodyweight` が立っているときは**体重に足す差分**で、
+	// 加重は正・補助（アシスト）は負・自重だけなら 0（#405）。
+	// **負になるのは `bodyweight` が立っているときだけ。**
 	WeightKg float32 `json:"weightKg"`
 }
 
@@ -1511,7 +1512,11 @@ type WorkoutSetInput struct {
 	SessionId  *openapi_types.UUID `json:"sessionId,omitempty"`
 	SetNo      int                 `json:"setNo"`
 	UpdatedAt  *time.Time          `json:"updatedAt,omitempty"`
-	WeightKg   float32             `json:"weightKg"`
+
+	// WeightKg `bodyweight` が false なら 0 以上。true なら体重に足す差分で、
+	// 補助（アシスト）は負（補助 20kg = -20。-200 まで）。
+	// 自重でない負と -200 未満は 422（#405）
+	WeightKg float32 `json:"weightKg"`
 }
 
 // Cursor defines model for Cursor.

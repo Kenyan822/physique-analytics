@@ -12,6 +12,8 @@ import (
 // openapi.yaml のスキーマ制約。生成コードは数値の範囲を検証しないので手で見る。
 const (
 	maxWeightKg = 500
+	// maxAssistKg は自重の補助（負の weightKg）の上限（#405）。DB の CHECK と同じ値
+	maxAssistKg = 200
 	maxReps     = 100
 	maxRIR      = 10
 	maxSetNo    = 1000
@@ -212,7 +214,9 @@ func validateSet(in openapi.WorkoutSetInput) string {
 	switch {
 	case in.SetNo < 1 || in.SetNo > maxSetNo:
 		return fmt.Sprintf("setNo が範囲外: %d（1 以上）", in.SetNo)
-	case in.WeightKg < 0 || in.WeightKg > maxWeightKg:
+	case in.Bodyweight != nil && *in.Bodyweight && (in.WeightKg < -maxAssistKg || in.WeightKg > maxWeightKg):
+		return fmt.Sprintf("weightKg が範囲外: %v（自重は -%d〜%d。負は補助）", in.WeightKg, maxAssistKg, maxWeightKg)
+	case (in.Bodyweight == nil || !*in.Bodyweight) && (in.WeightKg < 0 || in.WeightKg > maxWeightKg):
 		return fmt.Sprintf("weightKg が範囲外: %v（0〜%d）", in.WeightKg, maxWeightKg)
 	case in.Reps < 0 || in.Reps > maxReps:
 		return fmt.Sprintf("reps が範囲外: %d（0〜%d）", in.Reps, maxReps)
