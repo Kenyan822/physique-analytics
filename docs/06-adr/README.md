@@ -30,5 +30,6 @@
 | [0017](0017-food-master-with-parameters.md) | 食品マスタを持つ。ただし「引数つきの計算式」として持つ | Accepted |
 | [0018](0018-versioned-nutrition-targets.md) | **摂取目標を適用開始日つきの履歴で持つ** | Accepted |
 | [0019](0019-meal-agent.md) | **食事の推定をエージェントに任せ、下書きとして非同期に返す** | Accepted |
+| [0020](0020-session-exercise-blocks.md) | **その日の種目を「塊」として id で持ち、同じ種目を何度でも並べられるようにする** | Accepted |
 
 形式は [Michael Nygard の ADR](https://cognitect.com/blog/2011/11/15/documenting-architecture-decisions) に準拠する。
