@@ -30,7 +30,7 @@ const COLUMNS: Record<CsvResource, string[]> = {
     "deep_sleep_min",
     "note",
   ],
-  workouts: ["date", "exercise", "set_no", "weight_kg", "reps", "rir"],
+  workouts: ["date", "exercise", "set_no", "weight_kg", "reps", "rir", "bodyweight"],
   measures: [
     "date",
     "neck_cm",

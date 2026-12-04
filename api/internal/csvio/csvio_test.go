@@ -168,14 +168,15 @@ func TestWriteWorkouts_サンプルと同じヘッダで出る(t *testing.T) {
 	}
 
 	lines := strings.Split(strings.TrimRight(sb.String(), "\n"), "\n")
-	if lines[0] != "date,exercise,set_no,weight_kg,reps,rir" {
+	// bodyweight は末尾に足す（#411）。名前で読む側（reference/）はそのまま読める
+	if lines[0] != "date,exercise,set_no,weight_kg,reps,rir,bodyweight" {
 		t.Errorf("ヘッダ = %q", lines[0])
 	}
-	if lines[1] != "2026-09-07,ベンチプレス,1,81,5,3" {
+	if lines[1] != "2026-09-07,ベンチプレス,1,81,5,3,false" {
 		t.Errorf("1行目 = %q", lines[1])
 	}
 	// 欠損は空欄。0 と区別する
-	if lines[2] != "2026-09-07,ベンチプレス,2,81,5," {
+	if lines[2] != "2026-09-07,ベンチプレス,2,81,5,,false" {
 		t.Errorf("2行目 = %q", lines[2])
 	}
 }
@@ -187,6 +188,8 @@ func TestWorkouts_書き出して読み戻せる(t *testing.T) {
 	want := []csvio.WorkoutRow{
 		{Date: mustDate(t, "2026-09-07"), Exercise: "ベンチプレス", SetNo: 1, WeightKg: 81.5, Reps: 5, RIR: ptrInt(3)},
 		{Date: mustDate(t, "2026-09-08"), Exercise: "スクワット, 高バー", SetNo: 1, WeightKg: 100, Reps: 5},
+		// 補助 20kg の懸垂（#405）。自重であることと負の値の両方が戻らないと、補助が消える
+		{Date: mustDate(t, "2026-09-08"), Exercise: "懸垂", SetNo: 1, WeightKg: -20, Reps: 8, Bodyweight: true},
 	}
 
 	var sb strings.Builder
@@ -207,6 +210,56 @@ func TestWorkouts_書き出して読み戻せる(t *testing.T) {
 	}
 	if got[0].WeightKg != 81.5 {
 		t.Errorf("weight_kg = %v", got[0].WeightKg)
+	}
+	if got[0].Bodyweight || !got[2].Bodyweight || got[2].WeightKg != -20 {
+		t.Errorf("自重 = %v / %+v", got[0].Bodyweight, got[2])
+	}
+	for _, r := range got {
+		if msg := r.Validate(); msg != "" {
+			t.Errorf("読み戻した行が弾かれる: %+v: %s", r, msg)
+		}
+	}
+}
+
+// 列が無い CSV（#411 より前の書き出し・data/sample）は、自重でないものとして読む
+func TestParseWorkouts_bodyweightの列が無ければfalse(t *testing.T) {
+	t.Parallel()
+
+	rows, errs, err := csvio.ParseWorkouts(strings.NewReader("date,exercise,set_no,weight_kg,reps,rir\n2026-09-07,懸垂,1,0,8,2\n"))
+	if err != nil || len(errs) != 0 || len(rows) != 1 {
+		t.Fatalf("rows=%+v errs=%+v err=%v", rows, errs, err)
+	}
+	if rows[0].Bodyweight {
+		t.Error("列が無いのに自重になった")
+	}
+}
+
+func TestParseWorkouts_bodyweightが読めなければ行のエラー(t *testing.T) {
+	t.Parallel()
+
+	_, errs, err := csvio.ParseWorkouts(strings.NewReader("date,exercise,set_no,weight_kg,reps,rir,bodyweight\n2026-09-07,懸垂,1,0,8,2,maybe\n"))
+	if err != nil || len(errs) != 1 || errs[0].Line != 2 {
+		t.Errorf("errs=%+v err=%v", errs, err)
+	}
+}
+
+// 負の weight_kg は自重の補助だけ。DB の制約（000028）と同じ範囲にする
+func TestWorkoutRow_Validate_負の重さは自重だけ(t *testing.T) {
+	t.Parallel()
+
+	for _, tc := range []struct {
+		name string
+		row  csvio.WorkoutRow
+		ok   bool
+	}{
+		{"自重の補助", csvio.WorkoutRow{SetNo: 1, WeightKg: -20, Bodyweight: true}, true},
+		{"自重の補助の下限", csvio.WorkoutRow{SetNo: 1, WeightKg: -200, Bodyweight: true}, true},
+		{"自重の補助が下限を超える", csvio.WorkoutRow{SetNo: 1, WeightKg: -200.5, Bodyweight: true}, false},
+		{"自重でない負", csvio.WorkoutRow{SetNo: 1, WeightKg: -20}, false},
+	} {
+		if got := tc.row.Validate() == ""; got != tc.ok {
+			t.Errorf("%s: 通る = %v, want %v", tc.name, got, tc.ok)
+		}
 	}
 }
 
