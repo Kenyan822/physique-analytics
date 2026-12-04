@@ -31,7 +31,7 @@ func (s *stubStreaks) Inputs(_ context.Context, from, to time.Time) (repository.
 func streakServer(st handler.StreakRepository) http.Handler {
 	srv := handler.New(stubPinger{}, &stubExercises{}, &stubWorkouts{},
 		&stubTemplates{}, &stubSync{}, &stubTransfer{}, &stubBody{}, &stubMeals{}, &stubPlan{}, &stubSeries{},
-		&stubMealSets{}, &stubContests{}, &stubBlood{}, &stubEstimator{}, &stubPhotos{}, &stubBlobs{})
+		&stubMealSets{}, &stubContests{}, &stubBlood{}, &stubPhotos{}, &stubBlobs{})
 
 	return handler.NewRouter(srv.WithStreaks(st))
 }

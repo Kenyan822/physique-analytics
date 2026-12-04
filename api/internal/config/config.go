@@ -32,24 +32,6 @@ type Config struct {
 	// シークレットではない（UUID であって鍵ではない）。
 	AllowedUserIDs []string
 
-	// VisionProjectID は推定を呼ぶ Google Cloud プロジェクト（要件 N-06）。
-	//
-	// **鍵ではない。** Vertex AI は Cloud Run のサービスアカウントで呼ぶので、
-	// シークレットを持たない（[#304]）。
-	//
-	// **空なら推定を実行しない。** 未設定のまま動かしても課金は発生せず、
-	// 推定のエンドポイントだけが 503 を返す。
-	VisionProjectID string
-
-	// VisionModel は推定に使うモデル。
-	VisionModel string
-
-	// VisionEndpoint は推定 API のベース URL。空なら Vertex の既定。
-	//
-	// **差し替えられるようにしてあるのは、課金を発生させずに経路全体を
-	// 確かめるため。** 偽のサーバを立てて手元で通す。
-	VisionEndpoint string
-
 	// R2* は写真の置き場（要件 B-04、ADR-0008）。
 	//
 	// **未設定でも起動する。** 写真の機能だけが 503 を返す。
@@ -69,13 +51,6 @@ type Config struct {
 	// 起動すると、本番が開いたまま動き続ける。明示的に指定させる。
 	AuthDisabled bool
 }
-
-// defaultVisionModel は推定の既定モデル。
-//
-// Vertex AI 上で動く（要件のコスト試算は年1,095回で年1ドル前後）。
-// **short-term availability 扱いのモデルなので、いずれ終わる。**
-// そのとき VISION_MODEL で差し替えられるようにしてある。
-const defaultVisionModel = "gemini-3.8-flash"
 
 // LookupEnv は os.LookupEnv と同じ形。テストで差し替えるために引数で受ける。
 type LookupEnv func(key string) (string, bool)
@@ -103,18 +78,6 @@ func Load(lookup LookupEnv) (Config, error) {
 
 	if v, ok := lookup("AUTH_DISABLED"); ok && v == "true" {
 		cfg.AuthDisabled = true
-	}
-
-	// 推定は任意。設定しなければ使えないだけで、起動は通す
-	if v, ok := lookup("VISION_PROJECT_ID"); ok {
-		cfg.VisionProjectID = v
-	}
-	cfg.VisionModel = defaultVisionModel
-	if v, ok := lookup("VISION_MODEL"); ok && v != "" {
-		cfg.VisionModel = v
-	}
-	if v, ok := lookup("VISION_ENDPOINT"); ok {
-		cfg.VisionEndpoint = v
 	}
 
 	// 写真も任意。設定しなければ使えないだけ

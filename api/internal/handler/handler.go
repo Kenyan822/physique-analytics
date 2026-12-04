@@ -16,7 +16,6 @@ import (
 	"github.com/Kenyan822/physique-analytics/api/internal/analytics"
 	"github.com/Kenyan822/physique-analytics/api/internal/csvio"
 	"github.com/Kenyan822/physique-analytics/api/internal/repository"
-	"github.com/Kenyan822/physique-analytics/api/internal/vision"
 )
 
 // Pinger は疎通確認できるデータストア。ヘルスチェックのテストで実 DB を立てないために挟んでいる。
@@ -188,15 +187,6 @@ type BloodTestRepository interface {
 	SoftDelete(ctx context.Context, id uuid.UUID) error
 }
 
-// FoodEstimator は写真から PFC を推定する（要件 N-06）。
-//
-// インターフェースにしてあるのは、**テストで実 API を叩かないため**。
-// 課金が発生する経路をテストが通ることはない。
-type FoodEstimator interface {
-	Enabled() bool
-	Estimate(ctx context.Context, req vision.Request) (vision.Estimate, error)
-}
-
 // PhotoRepository は身体写真のメタデータへのアクセス（要件 B-04 / B-05 / B-07）。
 type PhotoRepository interface {
 	List(ctx context.Context, from, to *openapi_types.Date) ([]repository.PhotoRow, error)
@@ -232,8 +222,6 @@ type Server struct {
 	mealSets  MealSetRepository
 	contests  ContestRepository
 	blood     BloodTestRepository
-	// estimator は nil でもよい。未設定なら推定だけが使えない
-	estimator FoodEstimator
 	photos    PhotoRepository
 	// blobs も nil でよい。未設定なら写真だけが使えない
 	blobs BlobStore
@@ -305,7 +293,6 @@ func New(
 	mealSets MealSetRepository,
 	contests ContestRepository,
 	blood BloodTestRepository,
-	estimator FoodEstimator,
 	photos PhotoRepository,
 	blobs BlobStore,
 ) *Server {
@@ -313,7 +300,7 @@ func New(
 		db: db, exercises: exercises, workouts: workouts,
 		templates: templates, sync: sync, transfer: transfer,
 		body: body, meals: meals, plan: plan, series: series,
-		mealSets: mealSets, contests: contests, blood: blood, estimator: estimator,
+		mealSets: mealSets, contests: contests, blood: blood,
 		photos: photos, blobs: blobs,
 	}
 }
