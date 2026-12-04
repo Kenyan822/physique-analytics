@@ -218,6 +218,9 @@ pytest analysis/tests -v
 | **3** | 食事記録・周囲長・写真・計画管理 | **実装済み** |
 | 4 | Watch 入力・位置情報サジェスト・相関分析 | 相関分析は完了。Watch のデータ取得も実装済み（実機で未検証）。位置情報は未着手 |
 
+写真からの PFC 推定（N-06）は、推定ジョブ（Claude Code + MCP）で動いている。準備は
+[docs/05-runbooks/02-setup-meal-agent.md](docs/05-runbooks/02-setup-meal-agent.md)（[ADR-0019](docs/06-adr/0019-meal-agent.md)）。
+
 ### 有効化していないもの
 
 実装は入っているが、外部サービスの設定が要るもの。**未設定なら 503 を返すだけで、
@@ -225,7 +228,6 @@ pytest analysis/tests -v
 
 | | 設定 |
 |---|---|
-| 写真からの PFC 推定（N-06） | `VISION_PROJECT_ID`（鍵は不要。Cloud Run の SA で Vertex AI を呼ぶ） |
 | 身体写真（B-04 / B-05 / B-07） | `R2_ACCOUNT_ID` / `R2_BUCKET` / `R2_ACCESS_KEY_ID` / `R2_SECRET_ACCESS_KEY` |
 | HealthKit（B-01 / B-09） | Xcode で HealthKit capability を追加（[ios/README.md](ios/README.md)） |
 

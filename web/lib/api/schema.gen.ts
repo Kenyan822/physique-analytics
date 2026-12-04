@@ -416,36 +416,6 @@ export interface paths {
         patch: operations["updateMeal"];
         trace?: never;
     };
-    "/v1/meals/estimate": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /**
-         * 写真から PFC を推定する
-         * @description 要件 N-06。**食品マスタを持たない設計の弱点は「初めて食べるものの入力」**で、
-         *     そこを Vision 対応の LLM で埋める。
-         *
-         *     **推定結果は保存しない。** 編集可能な下書きとして返し、
-         *     確認してから `POST /v1/meals` で記録する（その際 `source` は
-         *     `ai_estimated` にする）。
-         *
-         *     テキスト補足は任意だが、「鶏むね200g、白米150g」のように**量を添えると
-         *     精度が大きく上がる**（写真だけでは食器のサイズが分からない）。
-         *
-         *     推定が未設定のときは 503 を返す。
-         */
-        post: operations["estimateMeal"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
     "/v1/meals/suggestions": {
         parameters: {
             query?: never;
@@ -1954,32 +1924,6 @@ export interface components {
             items: components["schemas"]["BloodTestItem"][];
         };
         /**
-         * @description 写真からの推定結果。**そのまま保存されていない。**
-         *     編集してから POST /v1/meals で記録する。
-         */
-        MealEstimate: {
-            name: string;
-            qty?: string | null;
-            kcal?: number | null;
-            proteinG?: number | null;
-            fatG?: number | null;
-            carbG?: number | null;
-            /** @description low / medium / high。量が分からないときは low */
-            confidence?: string | null;
-            /**
-             * @description **栄養成分表示から読んだ値か。** 見た目からの推定より確かなので、
-             *     直す必要があるかの判断に使う（#350）。
-             *     「100g あたり」の表示を1食分に換算できなかったときは、
-             *     qty にその旨が入り confidence が low になる。
-             * @default false
-             */
-            fromLabel?: boolean;
-            /** @description 推定の根拠。直すときの手がかりになる */
-            note?: string | null;
-            /** @description 常に ai_estimated。記録するときもこれを保つ */
-            source: components["schemas"]["MealSource"];
-        };
-        /**
          * @description pending: 推定待ち / running: 推定中 / proposed: 確認待ち / failed: 推定に失敗 /
          *     confirmed: 記録済み / discarded: 破棄
          * @enum {string}
@@ -3127,42 +3071,6 @@ export interface operations {
             401: components["responses"]["Unauthorized"];
             404: components["responses"]["NotFound"];
             422: components["responses"]["ValidationFailed"];
-        };
-    };
-    estimateMeal: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "multipart/form-data": {
-                    /**
-                     * Format: binary
-                     * @description jpeg / png / webp / gif
-                     */
-                    image: string;
-                    /** @description 量などの補足。精度が大きく上がる */
-                    note?: string;
-                };
-            };
-        };
-        responses: {
-            /** @description OK */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["MealEstimate"];
-                };
-            };
-            400: components["responses"]["BadRequest"];
-            401: components["responses"]["Unauthorized"];
-            422: components["responses"]["ValidationFailed"];
-            503: components["responses"]["ServiceUnavailable"];
         };
     };
     listMealSuggestions: {

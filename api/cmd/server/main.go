@@ -23,7 +23,6 @@ import (
 	"github.com/Kenyan822/physique-analytics/api/internal/handler"
 	"github.com/Kenyan822/physique-analytics/api/internal/mealagent"
 	"github.com/Kenyan822/physique-analytics/api/internal/repository"
-	"github.com/Kenyan822/physique-analytics/api/internal/vision"
 )
 
 func main() {
@@ -77,8 +76,6 @@ func run() error {
 		repository.NewMealSet(pool.DB()),
 		repository.NewContest(pool.DB()),
 		repository.NewBloodTest(pool.DB()),
-		// 推定は任意。未設定なら 503 を返すだけで、課金は発生しない
-		visionClient(ctx, cfg),
 		repository.NewPhoto(pool.DB()),
 		// 写真も任意。未設定なら 503 を返すだけ
 		r2,
@@ -144,7 +141,7 @@ func mealAgentLauncher(ctx context.Context, cfg config.Config) handler.AgentLaun
 	if cfg.MealAgentJob == "" {
 		return nil
 	}
-	ts, err := google.DefaultTokenSource(ctx, vertexScope)
+	ts, err := google.DefaultTokenSource(ctx, cloudPlatformScope)
 	if err != nil {
 		slog.Warn("ジョブを起動する認証情報が取れない。下書きは推定待ちのまま残る", slog.Any("error", err))
 
@@ -154,29 +151,5 @@ func mealAgentLauncher(ctx context.Context, cfg config.Config) handler.AgentLaun
 	return mealagent.NewCloudRunJob(cfg.MealAgentJob, oauth2.NewClient(ctx, ts))
 }
 
-// vertexScope は Vertex AI を呼ぶのに要るスコープ。
-const vertexScope = "https://www.googleapis.com/auth/cloud-platform"
-
-// visionClient は写真からの推定のクライアントを作る（要件 N-06）。
-//
-// **API キーを持たない。** Cloud Run のサービスアカウント（ADC）で署名する。
-// 手元で gcloud にログインしていない等で認証情報が取れないときは、
-// **ProjectID を立てずに「使えない」状態にする。** そのまま呼びに行かせると
-// 401 になり、利用者には「推定できなかった」としか見えない。
-// 起動は止めない（推定以外は動く）。
-func visionClient(ctx context.Context, cfg config.Config) *vision.Client {
-	vc := vision.Config{Model: cfg.VisionModel, Endpoint: cfg.VisionEndpoint}
-	if cfg.VisionProjectID == "" {
-		return vision.NewClient(vc, nil)
-	}
-
-	ts, err := google.DefaultTokenSource(ctx, vertexScope)
-	if err != nil {
-		slog.Warn("推定の認証情報が取れない。写真からの推定は使えない", slog.Any("error", err))
-
-		return vision.NewClient(vc, nil)
-	}
-	vc.ProjectID = cfg.VisionProjectID
-
-	return vision.NewClient(vc, oauth2.NewClient(ctx, ts))
-}
+// cloudPlatformScope は Google Cloud の API を呼ぶのに要るスコープ（Cloud Run Jobs の起動）。
+const cloudPlatformScope = "https://www.googleapis.com/auth/cloud-platform"

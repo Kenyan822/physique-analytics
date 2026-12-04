@@ -29,7 +29,7 @@ func (s *stubDays) Records(_ context.Context, date time.Time) (repository.DayRec
 func dayServer(days handler.DayRepository, streaks handler.StreakRepository) http.Handler {
 	srv := handler.New(stubPinger{}, &stubExercises{}, &stubWorkouts{},
 		&stubTemplates{}, &stubSync{}, &stubTransfer{}, &stubBody{}, &stubMeals{}, &stubPlan{}, &stubSeries{},
-		&stubMealSets{}, &stubContests{}, &stubBlood{}, &stubEstimator{}, &stubPhotos{}, &stubBlobs{})
+		&stubMealSets{}, &stubContests{}, &stubBlood{}, &stubPhotos{}, &stubBlobs{})
 	if days != nil {
 		srv = srv.WithDays(days)
 	}
