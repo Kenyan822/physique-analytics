@@ -72,6 +72,16 @@ enum JST {
         return self.dateString(from: shifted)
     }
 
+    /// `11/25` のような表示にする。曜日は付けない（文の中に入れる用）
+    static func monthDayString(from dateString: String) -> String {
+        guard let date = self.date(from: dateString) else { return dateString }
+
+        let comps = calendar.dateComponents([.month, .day], from: date)
+        guard let m = comps.month, let d = comps.day else { return dateString }
+
+        return "\(m)/\(d)"
+    }
+
     /// `9/13(土)` のような表示にする。
     static func displayString(from dateString: String) -> String {
         guard let date = self.date(from: dateString) else { return dateString }

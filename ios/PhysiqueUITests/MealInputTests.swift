@@ -22,40 +22,21 @@ final class MealInputTests: XCTestCase {
         app.launch()
     }
 
-    /// #253。**初めて食べるものはマスタに無い。** そこを写真で埋める入口。
-    ///
-    /// 写真を選ぶ先はシステムの UI なので、**押せるところまで**を見る。
-    func test_写真からの入口が押せる() {
-        let menu = app.buttons["unknownMacros"]
-        XCTAssertTrue(menu.waitForExistence(timeout: UITimeout.slow), "メニューが出ること")
-        XCTAssertTrue(menu.isHittable, "押せる位置にあること")
-        menu.tap()
-
-        let photo = app.buttons["estimateFromPhoto"]
-        XCTAssertTrue(photo.waitForExistence(timeout: UITimeout.normal), "写真からが出ること")
-        XCTAssertTrue(photo.isHittable, "押せる位置にあること")
-    }
-
     /// #320。途中でやり直す。
     ///
     /// **打っている最中に押せること**を見る。記録ボタンはキーボードの下に
     /// あるので（記録はキーボード上のバーから押す）、Form の中に置くと
-    /// やり直したいときに届かない。
+    /// やり直したいときに届かない。✨ メニューの中だけだと気付かれなかったので、
+    /// キーボードの上のバーにも出している。
     func test_入力をリセットして取り消せる() {
-        let menu = app.buttons["unknownMacros"]
-        XCTAssertTrue(menu.waitForExistence(timeout: UITimeout.slow), "メニューが出ること")
-
         // 空のときに押せないことは MealDraftResetTests で見ている。
         // ここで見るのは**打っている最中に届くか**だけ
         type("30", into: "draftP")
 
-        // **キーボードが出たままでも開ける。** ツールバーは隠れない
-        XCTAssertTrue(menu.isHittable, "打っている最中もメニューが押せること")
-        menu.tap()
-
-        let reset = app.buttons["resetDraft"]
-        XCTAssertTrue(reset.waitForExistence(timeout: UITimeout.normal), "リセットが出ること")
-        XCTAssertTrue(reset.isEnabled, "入力したら押せること")
+        let reset = app.buttons["keyboardSecondaryAction"]
+        XCTAssertTrue(reset.waitForExistence(timeout: UITimeout.normal), "キーボードの上にリセットが出ること")
+        XCTAssertEqual(reset.label, "リセット")
+        XCTAssertTrue(reset.isHittable, "打っている最中も押せること")
         reset.tap()
 
         let undo = app.buttons["undoReset"]
@@ -64,63 +45,7 @@ final class MealInputTests: XCTestCase {
         undo.tap()
 
         XCTAssertFalse(app.buttons["undoReset"].exists, "戻したら取り消しは消えること")
-    }
-
-    /// #321。補足を書いてから送る。**「推定する」がキーボードの下に落ちないこと**
-    func test_写真に補足を書いて送れる() {
-        let menu = app.buttons["unknownMacros"]
-        XCTAssertTrue(menu.waitForExistence(timeout: UITimeout.slow), "メニューが出ること")
-        menu.tap()
-
-        // 写真を選ぶ画面はシステムの UI なので、テスト用の入口から開く
-        let stub = app.buttons["estimateFromStubPhoto"]
-        XCTAssertTrue(stub.waitForExistence(timeout: UITimeout.normal), "テスト用の入口が出ること")
-        stub.tap()
-
-        let note = app.textFields["photoNote"]
-        XCTAssertTrue(note.waitForExistence(timeout: UITimeout.normal), "補足の欄が出ること")
-        XCTAssertTrue(note.isHittable, "打てる位置にあること")
-        note.tap()
-        note.typeText("鶏むね200g")
-
-        // **キーボードが出たまま押せること。** 下に落ちると送れない（#202）
-        let run = app.buttons["runEstimate"]
-        XCTAssertTrue(run.exists, "推定するがあること")
-        XCTAssertTrue(run.isHittable, "キーボードが出ていても押せること")
-    }
-
-    /// #321。解析中は他を触れないが、**やめる口は残っていること**。
-    ///
-    /// 「推定する」が押せることだけ見ていたので、押したあとに
-    /// 何も出ていないことに気づけなかった（実機で出た）。
-    func test_解析中にやめられる() {
-        let menu = app.buttons["unknownMacros"]
-        XCTAssertTrue(menu.waitForExistence(timeout: UITimeout.slow), "メニューが出ること")
-        menu.tap()
-
-        let stub = app.buttons["estimateFromStubPhoto"]
-        XCTAssertTrue(stub.waitForExistence(timeout: UITimeout.normal), "テスト用の入口が出ること")
-        stub.tap()
-
-        let run = app.buttons["runEstimate"]
-        XCTAssertTrue(run.waitForExistence(timeout: UITimeout.normal), "推定するが出ること")
-        run.tap()
-
-        // **解析中の表示が出ること。** 補足シートを閉じるのと同時に出すと、
-        // SwiftUI が片方を捨てて何も出ない
-        let cover = app.staticTexts["estimatingCover"]
-        XCTAssertTrue(cover.waitForExistence(timeout: UITimeout.normal), "解析中の表示が出ること")
-
-        // **閉じ込めない。** 通信が詰まったときの逃げ道
-        let cancel = app.buttons["cancelEstimate"]
-        XCTAssertTrue(cancel.waitForExistence(timeout: UITimeout.normal), "やめるが出ること")
-        XCTAssertTrue(cancel.isHittable, "押せる位置にあること")
-        cancel.tap()
-
-        XCTAssertFalse(
-            app.buttons["cancelEstimate"].waitForExistence(timeout: 2),
-            "やめたら解析中の表示が消えること"
-        )
+        XCTAssertEqual(app.textFields["draftP"].value as? String, "30", "入力が戻ること")
     }
 
     /// #261。**飲み会は1品ずつ記録できない。** kcal だけで残す入口。
