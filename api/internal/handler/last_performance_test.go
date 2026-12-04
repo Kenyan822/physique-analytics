@@ -53,6 +53,35 @@ func TestGetLastPerformance_推定1RMを添えて返す(t *testing.T) {
 	}
 }
 
+// **自重のセットは推定1RMに入れない**（#405）。weightKg は体重に足す差分
+// （加重は正・補助は負）で、ここには体重が無い。差分だけで計算すると、
+// 補助なら負の、加重なら体重を抜いた小さな値が出る
+func TestGetLastPerformance_自重のセットは推定1RMに入れない(t *testing.T) {
+	t.Parallel()
+
+	date := jstDateHandler("2026-09-12")
+	w := &stubWorkouts{last: repository.LastPerformanceResult{
+		Date: &date,
+		Sets: []openapi.WorkoutSet{
+			{SetNo: 1, WeightKg: -20, Bodyweight: ptrBool(true), Reps: 8, Rir: ptrInt(2)},
+			{SetNo: 2, WeightKg: 10, Bodyweight: ptrBool(true), Reps: 5, Rir: ptrInt(1)},
+		},
+	}}
+
+	rec := httptest.NewRecorder()
+	lastPerformanceServer(&stubExercises{}, w).ServeHTTP(rec,
+		httptest.NewRequestWithContext(t.Context(), http.MethodGet,
+			"/v1/exercises/"+uuid.New().String()+"/last-performance", nil))
+
+	var body openapi.GetLastPerformance200JSONResponse
+	if err := json.Unmarshal(rec.Body.Bytes(), &body); err != nil {
+		t.Fatalf("JSON として読めない: %v", err)
+	}
+	if body.EstimatedOneRm != nil {
+		t.Errorf("estimatedOneRm = %v, want nil（体重が分からない）", *body.EstimatedOneRm)
+	}
+}
+
 // RIR が無いセットしかなければ推定1RMは出さない
 func TestGetLastPerformance_RIRが無ければ推定1RMはnil(t *testing.T) {
 	t.Parallel()
@@ -237,3 +266,5 @@ func TestGetLastPerformance_不正な日付は400(t *testing.T) {
 }
 
 func ptrInt(v int) *int { return &v }
+
+func ptrBool(v bool) *bool { return &v }

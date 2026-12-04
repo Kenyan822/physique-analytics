@@ -42,9 +42,15 @@ func (s *Server) GetLastPerformance(ctx context.Context, req openapi.GetLastPerf
 // 平均ではなく最大を採る。ウォームアップを含むセット群の平均には意味がなく、
 // 「前回どこまで挙げられたか」が知りたい値だから。
 // RIR 未記録や高レップのセットは対象外（analytics.UsableForE1RM）。
+//
+// **自重のセットも対象外**（#405）。weightKg は体重に足す差分（加重は正・
+// 補助は負）で、ここには体重が無い。差分だけで計算すると意味の無い値になる。
 func bestE1RM(sets []openapi.WorkoutSet) *float32 {
 	var best float64
 	for _, s := range sets {
+		if s.Bodyweight != nil && *s.Bodyweight {
+			continue
+		}
 		if !analytics.UsableForE1RM(s.Reps, s.Rir) {
 			continue
 		}

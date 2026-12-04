@@ -1,4 +1,3 @@
-import PhotosUI
 import SwiftUI
 
 /// 食事の記録（要件 N-01 / N-02 / N-05）。
@@ -19,32 +18,19 @@ struct MealView: View {
     /// 行き先は1つだけ。新規と編集の出し分けは `model.editingFoodID` が持つ
     private enum FoodEditorRoute: Hashable { case editor }
 
-    /// 写真から推定する流れ（#321）。
-    ///
-    /// **補足と解析中を1枚のシートで出し分ける。** 別々のモーダルにすると、
-    /// 補足シートを閉じるのと解析中を出すのが同じ瞬間になり、
-    /// SwiftUI が後から出す方を黙って捨てる（実機で解析中が出なかった）。
-    private enum PhotoFlow {
-        /// 補足を書いている。写真を持ったまま待つ
-        case note(Data)
-        /// 解析中。**閉じられないようにする**
-        case estimating
-    }
     @FocusState private var focus: Field?
-    /// 写真を選んでいる（#253）
-    @State private var pickingPhoto = false
-    @State private var photo: PhotosPickerItem?
-    /// カメラで撮っている（#321）
-    @State private var capturing = false
-    /// 写真から推定する流れ。**1枚のシートで出し分ける**（#321）
-    @State private var photoFlow: PhotoFlow?
-    /// 写真に添える自然言語の補足。**量を添えると精度が大きく上がる**
-    @State private var photoNote = ""
-    /// 解析中に止めるため、走っている処理を持つ
-    @State private var estimateTask: Task<Void, Never>?
     /// ざっくり入力（#261）。**シートにする** —— 入力セクションに行を足すと
     /// 記録ボタンがキーボードの下に落ちる（#202 / #253）
     @State private var enteringRough = false
+
+    /// 写真をエージェントに渡す流れ（要件 N-06 / ADR-0019）。**主の導線。**
+    /// 推定は約1分かかるので、送ったら閉じて確認待ちの一覧で受け取る
+    @State private var drafts: MealDraftsModel
+    @State private var composingDraft = false
+    @State private var showingDrafts = false
+    private let location: LocationSource
+    private let placeSearch: PlaceSearch
+    @Environment(\.scenePhase) private var scenePhase
 
     /// 入力欄の並び。**キーボードの「次へ」がこの順に送る**
     private enum Field: Int, CaseIterable {
@@ -52,11 +38,17 @@ struct MealView: View {
         case editP, editF, editC, editName, editQty
     }
 
-    init(api: APIClient, location: LocationSource = NoLocation()) {
+    init(
+        api: APIClient, location: LocationSource = NoLocation(),
+        placeSearch: PlaceSearch = NoPlaceSearch()
+    ) {
         self.api = api
+        self.location = location
+        self.placeSearch = placeSearch
         _model = State(initialValue: MealModel(
             api: api, location: location, places: FoodPlaceStore()
         ))
+        _drafts = State(initialValue: MealDraftsModel(api: api))
     }
 
     var body: some View {
@@ -69,6 +61,19 @@ struct MealView: View {
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .principal) { dateNav }
+                // **撮る口と受け取る口を左に並べる**（N-06 / ADR-0019）。
+                // Form に行を足さない（#202）。ツールバーなら行数に影響しない
+                ToolbarItem(placement: .topBarLeading) {
+                    Button {
+                        focus = nil
+                        composingDraft = true
+                    } label: {
+                        Image(systemName: "camera")
+                    }
+                    .accessibilityLabel("食事を撮って送る")
+                    .accessibilityIdentifier("newMealDraft")
+                }
+                ToolbarItem(placement: .topBarLeading) { draftsButton }
                 ToolbarItem(placement: .topBarTrailing) { unknownMacrosMenu }
                 // 推移を見る口（要件 N-05 / #308）。体組成と同じ位置に置く
                 ToolbarItem(placement: .topBarTrailing) {
@@ -80,13 +85,20 @@ struct MealView: View {
                     .accessibilityIdentifier("mealChart")
                 }
             }
+            // **Form に行を足さない**（#202）。上に重ねるだけなので、
+            // 記録ボタンの位置は変わらない
+            .overlay(alignment: .top) { recordedNotice }
             .dismissesKeyboardOnTap()
             .keyboardFocusBar(
                 focus: $focus, order: Field.allCases,
                 // **キーボードの上から記録できる。** 打ってそのまま押せる形が
                 // この画面の狙いに合う（#202）
                 action: model.draft.isEmpty ? nil
-                    : ("記録", { Task { await model.record() } })
+                    : ("記録", { Task { await model.record() } }),
+                // **打っている最中にやり直せる。** ✨ メニューの中だけだと
+                // 気付かれなかった。取り消しは Form の記録ボタンの下に出る
+                secondary: model.canResetDraft && !model.isWorking
+                    ? ("リセット", { model.resetDraft() }) : nil
             )
             .sheet(isPresented: $editingTarget) {
                 targetSheet
@@ -107,156 +119,85 @@ struct MealView: View {
             .task { await model.loadManualTarget() }
             .task { await model.loadFoodItems() }
             .refreshable { await model.load() }
-            // **カメラではなくライブラリから選ぶ。** 撮影は標準の UI に任せる
-            .photosPicker(isPresented: $pickingPhoto, selection: $photo, matching: .images)
             .sheet(isPresented: $enteringRough) { roughSheet }
-            .fullScreenCover(isPresented: $capturing) {
-                CameraPicker { data in
-                    capturing = false
-                    if let data { startNote(with: data) }
-                }
-                .ignoresSafeArea()
+            .sheet(isPresented: $composingDraft) {
+                MealDraftComposeSheet(
+                    api: api, location: location, search: placeSearch,
+                    onSent: { drafts.didSend($0) }
+                )
             }
-            // **写真を選んだらすぐ送らない。** 補足を書いてもらう（#321）。
-            // 解析中も同じシートのまま中身だけ差し替える
-            .sheet(isPresented: Binding(
-                get: { photoFlow != nil },
-                set: { if !$0 { cancelPhotoFlow() } }
-            )) {
-                photoSheet
-            }
-            .onChange(of: photo) { _, item in
-                guard let item else { return }
-                Task {
-                    defer { photo = nil }
-                    guard let data = try? await item.loadTransferable(type: Data.self) else {
-                        return
+            .sheet(isPresented: $showingDrafts) {
+                MealDraftListSheet(
+                    api: api, drafts: drafts,
+                    // **記録した日は写真の撮影日で、今開いている日とは限らない。**
+                    // 一覧から消えるだけだと「消えた」と受け取られたので、
+                    // 閉じてその日を開き、どこに入ったかを一言出す
+                    onConfirmed: { meals in
+                        showingDrafts = false
+                        Task { await model.didConfirmDraft(meals) }
+                    },
+                    onManual: {
+                        showingDrafts = false
+                        focus = .protein
                     }
-                    startNote(with: data)
-                }
+                )
+            }
+            // **プッシュ通知が使えない**（ADR-0019）。開いたとき・戻ったときに取り直す
+            .task { await drafts.refresh() }
+            .onChange(of: scenePhase) { _, phase in
+                guard phase == .active else { return }
+                Task { await drafts.refresh() }
             }
         }
     }
 
-    /// 写真を受け取ったら、補足を書く画面に進む（#321）。
-    private func startNote(with data: Data) {
-        // 入力中の量があれば初期値にする。無ければ空
-        photoNote = model.draft.qty
-        photoFlow = .note(data)
-    }
-
-    /// 写真からの推定をやめる。**走っている通信も止める**（#321）
-    private func cancelPhotoFlow() {
-        estimateTask?.cancel()
-        estimateTask = nil
-        model.cancelEstimate()
-        photoFlow = nil
-    }
-
-    /// 補足と解析中を1枚で出し分ける（#321）。
+    /// 下書きから記録した日を一言出す（N-06）。**数秒で消える。**
     ///
-    /// **NavigationStack ごと入れ替えない。** 中身だけ差し替える。
-    /// 裸の VStack をシートに置くと高さの箱が決まらず、ボタンが
-    /// 画面の下にはみ出して押せなかった（UI テストが検出した）。
-    private var photoSheet: some View {
-        NavigationStack {
-            Form {
-                if isEstimating {
-                    estimatingSections
-                } else {
-                    noteSections
+    /// 下の行を押せなくしない。読むだけなのでタップは素通しにする
+    @ViewBuilder
+    private var recordedNotice: some View {
+        if let notice = model.recordedNotice {
+            Text(notice)
+                .font(.callout.bold())
+                .padding(.horizontal, 14).padding(.vertical, 8)
+                .background(.regularMaterial, in: Capsule())
+                .shadow(radius: 2)
+                .padding(.top, 4)
+                .allowsHitTesting(false)
+                .transition(.move(edge: .top).combined(with: .opacity))
+                .accessibilityIdentifier("draftRecordedNotice")
+                // 出ている間だけ数える。別の文に変わったら数え直す
+                .task(id: notice) {
+                    try? await Task.sleep(for: .seconds(4))
+                    guard !Task.isCancelled else { return }
+                    withAnimation { model.clearRecordedNotice() }
                 }
-            }
-            .navigationTitle("写真から推定")
-            .navigationBarTitleDisplayMode(.inline)
-            // **閉じる口が要る。** 文字を打つと改行キーになり、
-            // 狭いシートではスクロールでも降ろせない
-            .keyboardDoneButton()
-            .toolbar {
-                // 解析中のやめるは中身の側に置く。ここに出すと2つになる
-                if !isEstimating {
-                    ToolbarItem(placement: .cancellationAction) {
-                        Button("やめる") { photoFlow = nil }
+        }
+    }
+
+    /// 確認待ちの一覧を開く口。**見に行く必要がある件数をバッジで出す**（N-06）。
+    ///
+    /// 推定中のものは数えない。開いても「推定中」しか出ない
+    private var draftsButton: some View {
+        Button {
+            focus = nil
+            showingDrafts = true
+        } label: {
+            Image(systemName: drafts.estimatingCount > 0 ? "tray.and.arrow.down" : "tray")
+                .overlay(alignment: .topTrailing) {
+                    if drafts.readyCount > 0 {
+                        Text("\(drafts.readyCount)")
+                            .font(.caption2.bold()).monospacedDigit()
+                            .foregroundStyle(.white)
+                            .padding(.horizontal, 4)
+                            .background(Color.red, in: Capsule())
+                            .offset(x: 8, y: -6)
                     }
                 }
-            }
         }
-        .presentationDetents([.medium])
-        // **解析中は下に引いて閉じられないようにする。** 閉じると裏が触れる。
-        // やめるのはボタンからだけにする
-        .interactiveDismissDisabled(isEstimating)
-    }
-
-    private var isEstimating: Bool {
-        if case .estimating = photoFlow { return true }
-
-        return false
-    }
-
-    /// 写真に添える補足（#321）。
-    ///
-    /// **量を添えると精度が大きく上がる。** 写真だけでは食器の大きさが
-    /// 分からず、量を推定しにくい（要件 N-06）。
-    @ViewBuilder
-    private var noteSections: some View {
-        Section {
-            TextField(
-                "鶏むね200g、白米は丼で300gくらい",
-                text: $photoNote, axis: .vertical
-            )
-            .lineLimit(3...6)
-            .accessibilityIdentifier("photoNote")
-        } header: {
-            Text("補足（任意）")
-        } footer: {
-            Text("量や調理法を書くと精度が大きく上がる。写真だけでは食器の大きさが分からない")
-        }
-
-        Section {
-            Button("推定する") { runEstimate() }
-                .accessibilityIdentifier("runEstimate")
-        }
-    }
-
-    /// 解析中に出す（#321）。**他の操作をさせない。**
-    ///
-    /// 待っている間に別の画面を触って戻ると、何が起きているか分からなくなる。
-    /// ただし**止める口は残す。** 通信が詰まったときに閉じ込めない。
-    @ViewBuilder
-    private var estimatingSections: some View {
-        Section {
-            HStack(spacing: 12) {
-                ProgressView()
-                VStack(alignment: .leading, spacing: 2) {
-                    Text("写真から推定しています")
-                        // **スタックに付けても引けない。** Text に付ける（#319 と同じ）
-                        .accessibilityIdentifier("estimatingCover")
-                    Text("10秒ほどかかります")
-                        .font(.caption).foregroundStyle(.secondary)
-                }
-            }
-        }
-
-        Section {
-            Button("やめる", role: .destructive) { cancelPhotoFlow() }
-                .accessibilityIdentifier("cancelEstimate")
-        }
-    }
-
-    private func runEstimate() {
-        guard case .note(let image) = photoFlow else { return }
-
-        // **シートは閉じない。** 中身を解析中に差し替える（#321）
-        photoFlow = .estimating
-
-        // **送る前に縮める。** 大きい画像は精度を上げず、時間とトークンだけ増える
-        let note = photoNote
-        estimateTask = Task {
-            await model.estimate(image: downscaleForEstimate(image), note: note)
-            estimateTask = nil
-            // やめたあとに戻ってきても、もう閉じている
-            photoFlow = nil
-        }
+        .accessibilityLabel("確認待ち")
+        .accessibilityValue(drafts.readyCount > 0 ? "\(drafts.readyCount)件" : "")
+        .accessibilityIdentifier("openMealDrafts")
     }
 
     /// PFC が分からないときの入口（#262）。
@@ -266,28 +207,6 @@ struct MealView: View {
     /// ツールバーなら行数に影響しない
     private var unknownMacrosMenu: some View {
         Menu {
-            // **その場で撮れるようにする**（#321）。
-            // シミュレータにはカメラが無いので出さない
-            if cameraIsAvailable {
-                Button {
-                    focus = nil
-                    capturing = true
-                } label: {
-                    Label("カメラで撮る", systemImage: "camera")
-                }
-                .disabled(model.estimating)
-                .accessibilityIdentifier("estimateFromCamera")
-            }
-
-            Button {
-                focus = nil
-                pickingPhoto = true
-            } label: {
-                Label("写真から選ぶ", systemImage: "photo")
-            }
-            .disabled(model.estimating)
-            .accessibilityIdentifier("estimateFromPhoto")
-
             Button {
                 focus = nil
                 enteringRough = true
@@ -311,22 +230,8 @@ struct MealView: View {
             }
             .disabled(!model.canResetDraft || model.isWorking)
             .accessibilityIdentifier("resetDraft")
-
-            #if DEBUG
-            // **UI テスト専用。** 写真を選ぶ画面はシステムの UI で自動化できないが、
-            // 補足シートの「推定する」はキーボードの下に落ちやすい場所なので
-            // （#202 と同じ事故）、そこだけは見ておきたい
-            if UITestSupport.isActive {
-                Button("テスト用の写真") { startNote(with: Data([0xFF, 0xD8, 0xFF])) }
-                    .accessibilityIdentifier("estimateFromStubPhoto")
-            }
-            #endif
         } label: {
-            if model.estimating {
-                ProgressView().controlSize(.mini)
-            } else {
-                Image(systemName: "sparkles")
-            }
+            Image(systemName: "sparkles")
         }
         .accessibilityIdentifier("unknownMacros")
     }
@@ -906,12 +811,6 @@ struct MealView: View {
                     .accessibilityIdentifier("undoReset")
             }
 
-            // **推定の根拠を出す。** 鵜呑みを防ぐ。出るのは推定した直後だけなので
-            // 常時 1 行増えるわけではない
-            if let note = model.estimateNote {
-                Text(note).font(.caption).foregroundStyle(.secondary)
-            }
-
             // **編集中のエラーはここに出さない。** 直しているのは下の行なのに、
             // 上の「記録する」に赤字が出ると、どこで何が起きたか分からない
             if model.editingID == nil, let e = model.errorMessage {
@@ -1048,7 +947,7 @@ struct MealView: View {
 ///
 /// **記号を付ける。** 赤字だけだと、色が読み取れない環境で
 /// ただの注記と区別が付かない
-private struct ErrorNote: View {
+struct ErrorNote: View {
     let text: String
 
     init(_ text: String) { self.text = text }

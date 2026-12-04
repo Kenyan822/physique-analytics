@@ -127,8 +127,21 @@ export interface paths {
          * @description 並び順ごと全置換する（T-01 / #242）。追加・削除・並べ替えを個別の
          *     エンドポイントに分けないのは、ドラッグ中の中間状態で順序が壊れるため。
          *
-         *     セットを記録済みの種目をリストから外すと、記録が宙に浮くので 422 を返す。
-         *     同じ種目の重複、存在しない種目も 422。
+         *     **行は塊（`id`）で扱う**（#406）。同じ種目を別の行として何度でも並べられる
+         *     （最初にベンチ、最後にもう一度軽くベンチ）。`items` で送る:
+         *
+         *     - `id` のある行は、その塊を残して並びだけ変える。無い id ならその id で作る
+         *     - `id` の無い行は、サーバが id を振って新しい塊を作る
+         *     - 送らなかった塊は消す
+         *
+         *     セットを記録済みの塊を外すと、記録が宙に浮くので 422 を返す。
+         *     存在しない種目、`id` の重複、別のセッションの塊、塊の種目を変える指定も 422。
+         *
+         *     塊を持たないセット（塊ができる前に記録したもの）は、その種目の最初の塊に入る。
+         *
+         *     **古いクライアントは `exerciseIds` を送る**（塊を知らない）。その場合は種目ごとに
+         *     既存の最初の塊を使い、同じ種目の重複は 422（今までどおり）。
+         *     `items` と両方あれば `items` を使う。
          */
         put: operations["replaceSessionExercises"];
         post?: never;
@@ -1231,11 +1244,22 @@ export interface components {
             sessionId: string;
             /** Format: uuid */
             exerciseId: string;
+            /**
+             * Format: uuid
+             * @description どの塊（その日の種目の行）のセットか（#406）。塊ができる前に記録した
+             *     セットは null。null のセットは、その種目の最初の塊のものとして扱う
+             */
+            sessionExerciseId?: string | null;
+            /**
+             * @description **その日・その種目の中で一意**（塊をまたいで通し番号）。
+             *     塊ごとに 1 から振ると、同じ日の同じ種目で番号が衝突する
+             */
             setNo: number;
             /**
              * @description kg 固定（データモデル参照）。
-             *     `bodyweight` が立っているときは**体重に足す追加分**（加重）で、
-             *     自重だけなら 0。
+             *     `bodyweight` が立っているときは**体重に足す差分**で、
+             *     加重は正・補助（アシスト）は負・自重だけなら 0（#405）。
+             *     **負になるのは `bodyweight` が立っているときだけ。**
              */
             weightKg: number;
             /**
@@ -1260,7 +1284,19 @@ export interface components {
             sessionId?: string;
             /** Format: uuid */
             exerciseId: string;
+            /**
+             * Format: uuid
+             * @description どの塊に入れるか（#406）。同じセッション・同じ種目の塊でなければ 422。
+             *     **送らなければ、その日のその種目の最後の塊に入る**（塊を知らない古い
+             *     クライアントのため）。塊が1つも無ければ null のまま
+             */
+            sessionExerciseId?: string | null;
             setNo: number;
+            /**
+             * @description `bodyweight` が false なら 0 以上。true なら体重に足す差分で、
+             *     補助（アシスト）は負（補助 20kg = -20。-200 まで）。
+             *     自重でない負と -200 未満は 422（#405）
+             */
             weightKg: number;
             /** @default false */
             bodyweight?: boolean;
@@ -1288,6 +1324,12 @@ export interface components {
             exercises: components["schemas"]["SessionExercise"][];
         };
         SessionExercise: {
+            /**
+             * Format: uuid
+             * @description 塊（その日の種目の行）の id（#406）。同じ種目が同じ日に2行あれば別の id。
+             *     セットの `sessionExerciseId` がこれを指す
+             */
+            id: string;
             /** Format: uuid */
             exerciseId: string;
             exerciseName: string;
@@ -1297,9 +1339,25 @@ export interface components {
         SessionExercises: {
             items: components["schemas"]["SessionExercise"][];
         };
+        /** @description `items` か `exerciseIds` のどちらかが要る。両方無ければ 422 */
         SessionExercisesInput: {
-            /** @description 並び順がそのまま itemOrder（1 から連番）になる。重複は不可 */
-            exerciseIds: string[];
+            /** @description 並び順がそのまま itemOrder（1 から連番）になる。同じ種目を何度並べてもよい（#406） */
+            items?: components["schemas"]["SessionExerciseItemInput"][];
+            /**
+             * @deprecated
+             * @description 塊を知らない古いクライアント向け。並び順がそのまま itemOrder になる。重複は不可。
+             *     新しいクライアントは `items` を使う
+             */
+            exerciseIds?: string[];
+        };
+        SessionExerciseItemInput: {
+            /**
+             * Format: uuid
+             * @description 塊の id。無ければサーバが振る。クライアントが振った id でもよい（オフラインで作るため）
+             */
+            id?: string;
+            /** Format: uuid */
+            exerciseId: string;
         };
         WorkoutSessionInput: {
             /**
@@ -3110,7 +3168,7 @@ export interface operations {
             content: {
                 "multipart/form-data": {
                     /** @description jpeg / png / webp / gif（エージェントが読める形式）。送った順が写真の番号になる */
-                    photos: string[];
+                    photos?: string[];
                     /**
                      * Format: date-time
                      * @description 食べた時刻。写真の EXIF から取る。省くと受信時刻

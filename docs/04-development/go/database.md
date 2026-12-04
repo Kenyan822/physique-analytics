@@ -336,3 +336,46 @@ order by d.date
 
 **論理削除の条件は `on` 側に置く。** `where m.deleted_at is null` と書くと
 left join で null になった行まで落ちて、`inner join` と同じになる。
+
+## 列の値で範囲が変わる制約は `check (case when … end)` で1本にする
+
+**状況**: 補助（アシスト懸垂）を負の `weight_kg` で入れることにした（#405）。
+負を許すのは `bodyweight` が立っているときだけで、それ以外は今までどおり 0 以上。
+
+**判断**: 古い `check (weight_kg >= 0)` を落として、条件つきの1本に張り替えた。
+
+```sql
+alter table workout_sets drop constraint workout_sets_weight_kg_check;
+alter table workout_sets add constraint workout_sets_weight_kg_check check (
+  case when bodyweight then weight_kg >= -200 else weight_kg >= 0 end
+);
+```
+
+**理由**:
+
+- 列制約（`weight_kg numeric check (...)`）の名前は Postgres が `<表>_<列>_check` と
+  自動で付ける。**推測で drop しない。** `pg_constraint` で確かめてから書く
+  （`select conname, pg_get_constraintdef(oid) from pg_constraint where conrelid = 'workout_sets'::regclass`）
+- 同じ名前で張り直すと、422 の応答に出る制約名（[constraint-violation.md](constraint-violation.md)）が変わらない
+- `bodyweight` が `not null` なので `case` が null を返す道は無い。null になりうる列なら
+  `check` は null を「違反ではない」と扱うので、すり抜ける
+
+**down は負の行があると失敗する。** 0 に丸めて通すと「補助だった」事実が消え、
+挙上重量が体重ぶんまで膨らむ。黙って直すより、失敗させて人に判断させる方を選んだ。
+
+ハンドラの `validateSet` にも同じ範囲を書く（上の「`check` 制約はハンドラ側にも同じ範囲を書く」）。
+
+## `greatest(x, 0)` は null を無視する
+
+トン数で「負荷が 0 以下のセットは 0 にする」を `greatest(負荷, 0)` で書いた（#405）。
+
+```sql
+select greatest(null, 0);  -- 0（null ではない）
+```
+
+Postgres の `greatest` / `least` は **null を無視する**（MySQL は null を返す）。
+体重が分からず負荷が null の行も 0 になる。
+
+ここでは `sum` のあと `coalesce(…, 0)` していたので結果は同じだが、
+**「分からない」と「0」を分けたい集計では使えない**。そのときは
+`case when x > 0 then x end` と書く。
