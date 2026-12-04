@@ -97,6 +97,42 @@ func TestReplaceSessionExercises_bodyの順で渡す(t *testing.T) {
 	}
 }
 
+// **items で送れば塊で扱う**（#406）。同じ種目を2回並べてよく、id はそのまま渡る。
+// items があれば exerciseIds は見ない
+func TestReplaceSessionExercises_itemsは塊のまま渡す(t *testing.T) {
+	t.Parallel()
+
+	a, b, block := uuid.New(), uuid.New(), uuid.New()
+	stub := &stubWorkouts{replaced: []openapi.SessionExercise{}}
+	rec := postJSON(t, workoutServer(stub), http.MethodPut,
+		"/v1/workout-sessions/"+uuid.NewString()+"/exercises",
+		map[string]any{
+			"items": []map[string]any{
+				{"id": block.String(), "exerciseId": a.String()},
+				{"exerciseId": b.String()},
+				{"exerciseId": a.String()},
+			},
+			"exerciseIds": []string{b.String()},
+		})
+
+	if rec.Code != http.StatusOK {
+		t.Fatalf("status = %d (body=%s)", rec.Code, rec.Body.String())
+	}
+	if stub.gotExerciseIDs != nil {
+		t.Errorf("exerciseIds の経路が呼ばれた: %v", stub.gotExerciseIDs)
+	}
+	got := stub.gotBlocks
+	if len(got) != 3 {
+		t.Fatalf("渡った塊 = %+v, want 3件", got)
+	}
+	if got[0].ID == nil || *got[0].ID != block || got[0].ExerciseID != a {
+		t.Errorf("1行目 = %+v, want id %s の a", got[0], block)
+	}
+	if got[1].ID != nil || got[1].ExerciseID != b || got[2].ExerciseID != a {
+		t.Errorf("2・3行目 = %+v / %+v, want id 無しの b と a", got[1], got[2])
+	}
+}
+
 // 422 は errors に原因を載せる（クライアントが理由を出せる）
 func TestReplaceSessionExercises_422は理由を返す(t *testing.T) {
 	t.Parallel()

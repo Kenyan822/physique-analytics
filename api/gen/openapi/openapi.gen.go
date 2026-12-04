@@ -1326,10 +1326,22 @@ type RoutineDayItem struct {
 type SessionExercise struct {
 	ExerciseId   openapi_types.UUID `json:"exerciseId"`
 	ExerciseName string             `json:"exerciseName"`
-	ItemOrder    int                `json:"itemOrder"`
+
+	// Id 塊（その日の種目の行）の id（#406）。同じ種目が同じ日に2行あれば別の id。
+	// セットの `sessionExerciseId` がこれを指す
+	Id        openapi_types.UUID `json:"id"`
+	ItemOrder int                `json:"itemOrder"`
 
 	// MuscleGroup 部位。肩は前部/中部/後部、背中は広背筋/僧帽筋に分ける
 	MuscleGroup MuscleGroup `json:"muscleGroup"`
+}
+
+// SessionExerciseItemInput defines model for SessionExerciseItemInput.
+type SessionExerciseItemInput struct {
+	ExerciseId openapi_types.UUID `json:"exerciseId"`
+
+	// Id 塊の id。無ければサーバが振る。クライアントが振った id でもよい（オフラインで作るため）
+	Id *openapi_types.UUID `json:"id,omitempty"`
 }
 
 // SessionExercises defines model for SessionExercises.
@@ -1337,10 +1349,15 @@ type SessionExercises struct {
 	Items []SessionExercise `json:"items"`
 }
 
-// SessionExercisesInput defines model for SessionExercisesInput.
+// SessionExercisesInput `items` か `exerciseIds` のどちらかが要る。両方無ければ 422
 type SessionExercisesInput struct {
-	// ExerciseIds 並び順がそのまま itemOrder（1 から連番）になる。重複は不可
-	ExerciseIds []openapi_types.UUID `json:"exerciseIds"`
+	// ExerciseIds 塊を知らない古いクライアント向け。並び順がそのまま itemOrder になる。重複は不可。
+	// 新しいクライアントは `items` を使う
+	// Deprecated: this property has been marked as deprecated upstream, but no `x-deprecated-reason` was set
+	ExerciseIds *[]openapi_types.UUID `json:"exerciseIds,omitempty"`
+
+	// Items 並び順がそのまま itemOrder（1 から連番）になる。同じ種目を何度並べてもよい（#406）
+	Items *[]SessionExerciseItemInput `json:"items,omitempty"`
 }
 
 // StreakDay defines model for StreakDay.
@@ -1488,9 +1505,16 @@ type WorkoutSet struct {
 
 	// Rir Reps In Reserve（あと何回できたか）。
 	// **これがないと推定1RMが計算できず進捗が測れない**。
-	Rir       *int               `json:"rir,omitempty"`
-	SessionId openapi_types.UUID `json:"sessionId"`
-	SetNo     int                `json:"setNo"`
+	Rir *int `json:"rir,omitempty"`
+
+	// SessionExerciseId どの塊（その日の種目の行）のセットか（#406）。塊ができる前に記録した
+	// セットは null。null のセットは、その種目の最初の塊のものとして扱う
+	SessionExerciseId *openapi_types.UUID `json:"sessionExerciseId,omitempty"`
+	SessionId         openapi_types.UUID  `json:"sessionId"`
+
+	// SetNo **その日・その種目の中で一意**（塊をまたいで通し番号）。
+	// 塊ごとに 1 から振ると、同じ日の同じ種目で番号が衝突する
+	SetNo int `json:"setNo"`
 
 	// UpdatedAt 競合解決に使う（ADR-0014）
 	UpdatedAt time.Time `json:"updatedAt"`
@@ -1509,9 +1533,14 @@ type WorkoutSetInput struct {
 	Id         *openapi_types.UUID `json:"id,omitempty"`
 	Reps       int                 `json:"reps"`
 	Rir        *int                `json:"rir,omitempty"`
-	SessionId  *openapi_types.UUID `json:"sessionId,omitempty"`
-	SetNo      int                 `json:"setNo"`
-	UpdatedAt  *time.Time          `json:"updatedAt,omitempty"`
+
+	// SessionExerciseId どの塊に入れるか（#406）。同じセッション・同じ種目の塊でなければ 422。
+	// **送らなければ、その日のその種目の最後の塊に入る**（塊を知らない古い
+	// クライアントのため）。塊が1つも無ければ null のまま
+	SessionExerciseId *openapi_types.UUID `json:"sessionExerciseId,omitempty"`
+	SessionId         *openapi_types.UUID `json:"sessionId,omitempty"`
+	SetNo             int                 `json:"setNo"`
+	UpdatedAt         *time.Time          `json:"updatedAt,omitempty"`
 
 	// WeightKg `bodyweight` が false なら 0 以上。true なら体重に足す差分で、
 	// 補助（アシスト）は負（補助 20kg = -20。-200 まで）。

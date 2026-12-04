@@ -24,6 +24,7 @@ type stubWorkouts struct {
 
 	replaced       []openapi.SessionExercise
 	gotExerciseIDs []uuid.UUID
+	gotBlocks      []repository.BlockInput
 	gotBefore      *openapi_types.Date
 	replaceErr     error
 
@@ -86,6 +87,12 @@ func (s *stubWorkouts) DeleteSet(_ context.Context, id uuid.UUID) error {
 func (s *stubWorkouts) ReplaceSessionExercises(_ context.Context, id uuid.UUID, ids []uuid.UUID) ([]openapi.SessionExercise, error) {
 	s.gotID = id
 	s.gotExerciseIDs = ids
+	return s.replaced, s.replaceErr
+}
+
+func (s *stubWorkouts) ReplaceSessionBlocks(_ context.Context, id uuid.UUID, items []repository.BlockInput) ([]openapi.SessionExercise, error) {
+	s.gotID = id
+	s.gotBlocks = items
 	return s.replaced, s.replaceErr
 }
 
@@ -312,6 +319,40 @@ func TestCreateWorkoutSet_補助は自重のときだけ負で受ける(t *testi
 			}
 			if stub.gotSet == nil || float64(stub.gotSet.WeightKg) != tt.weight || !stub.gotSet.Bodyweight {
 				t.Errorf("リポジトリに渡った値 = %+v, want weightKg %v の自重", stub.gotSet, tt.weight)
+			}
+		})
+	}
+}
+
+// 塊（#406）の指定はそのまま渡る。送らなければ nil（リポジトリが最後の塊に入れる）
+func TestCreateWorkoutSet_塊の指定が渡る(t *testing.T) {
+	t.Parallel()
+
+	block := uuid.New()
+	for _, tt := range []struct {
+		name string
+		body map[string]any
+		want *uuid.UUID
+	}{
+		{"指定あり", map[string]any{"sessionExerciseId": block.String()}, &block},
+		{"指定なし", map[string]any{}, nil},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+
+			stub := &stubWorkouts{set: openapi.WorkoutSet{Id: uuid.New(), SetNo: 1}}
+			body := map[string]any{"exerciseId": uuid.New().String(), "setNo": 1, "weightKg": 60, "reps": 8}
+			for k, v := range tt.body {
+				body[k] = v
+			}
+			rec := postJSON(t, workoutServer(stub), http.MethodPost,
+				"/v1/workout-sessions/"+uuid.New().String()+"/sets", body)
+			if rec.Code != http.StatusCreated {
+				t.Fatalf("status = %d (body=%s)", rec.Code, rec.Body.String())
+			}
+			got := stub.gotSet.SessionExerciseID
+			if (got == nil) != (tt.want == nil) || (got != nil && *got != *tt.want) {
+				t.Errorf("SessionExerciseID = %v, want %v", got, tt.want)
 			}
 		})
 	}
