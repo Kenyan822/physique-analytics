@@ -1174,3 +1174,97 @@ struct MealDraftResetTests {
         #expect(m.meals.count == 1)
     }
 }
+
+/// 下書きから記録したら、記録した日を見せる（N-06）。
+///
+/// 写真の撮影日に記録されるので、今開いている日とは限らない。
+/// 一覧から消えるだけだと「消えた」と受け取られた。
+@Suite("下書きから記録した日を見せる")
+@MainActor
+struct DraftRecordedTests {
+    private func meal(date: String, slot: String?) -> Meal {
+        let s = slot.map { #","slot":"\#($0)""# } ?? ""
+        let json = #"{"id":"\#(UUID().uuidString)","date":"\#(date)","name":"からあげ定食"\#(s)}"#
+
+        return try! JSONDecoder().decode(Meal.self, from: Data(json.utf8))
+    }
+
+    @Test("区分があれば「11/25 の朝食に記録しました」")
+    func withSlot() {
+        let n = DraftRecordedNotice(meals: [meal(date: "2026-11-25", slot: "朝食")])
+
+        #expect(n?.date == "2026-11-25")
+        #expect(n?.message == "11/25 の朝食に記録しました")
+    }
+
+    @Test("区分が無ければ日付だけ")
+    func withoutSlot() {
+        let n = DraftRecordedNotice(meals: [meal(date: "2026-11-25", slot: nil)])
+
+        #expect(n?.message == "11/25 に記録しました")
+    }
+
+    @Test("区分が揃っていなければ日付だけ")
+    func mixedSlots() {
+        let n = DraftRecordedNotice(meals: [
+            meal(date: "2026-11-25", slot: "朝食"),
+            meal(date: "2026-11-25", slot: "昼食"),
+        ])
+
+        #expect(n?.message == "11/25 に記録しました")
+    }
+
+    @Test("品目が複数でも区分が同じなら区分まで出す")
+    func sameSlot() {
+        let n = DraftRecordedNotice(meals: [
+            meal(date: "2026-01-05", slot: "夕食"),
+            meal(date: "2026-01-05", slot: "夕食"),
+        ])
+
+        #expect(n?.message == "1/5 の夕食に記録しました")
+    }
+
+    @Test("何も記録していなければ何も出さない")
+    func empty() {
+        #expect(DraftRecordedNotice(meals: []) == nil)
+    }
+
+    @Test("**記録した日に移る。** 読み込みは日付を見ている画面に任せる")
+    func movesToRecordedDate() async {
+        let (client, t) = api([emptyMeals, targets])
+        let m = MealModel(api: client, date: "2026-11-28", today: "2026-11-28")
+
+        await m.didConfirmDraft([meal(date: "2026-11-25", slot: "朝食")])
+
+        #expect(m.date == "2026-11-25")
+        #expect(m.recordedNotice == "11/25 の朝食に記録しました")
+        // 日付が変われば画面の .task(id: date) が読む。ここで読むと2回になる
+        #expect(t.requests.isEmpty)
+    }
+
+    @Test("**同じ日なら読み込み直す。** 日付が変わらないので画面は読み直さない")
+    func reloadsSameDate() async {
+        let (client, _) = api([
+            (#"{"items":[{"id":"11111111-1111-1111-1111-111111111111","date":"2026-11-28","name":"からあげ定食","slot":"昼食"}]}"#, 200),
+            targets,
+        ])
+        let m = MealModel(api: client, date: "2026-11-28", today: "2026-11-28")
+
+        await m.didConfirmDraft([meal(date: "2026-11-28", slot: "昼食")])
+
+        #expect(m.date == "2026-11-28")
+        #expect(m.meals.count == 1)
+        #expect(m.recordedNotice == "11/28 の昼食に記録しました")
+    }
+
+    @Test("消せる")
+    func clears() async {
+        let (client, _) = api([emptyMeals, targets])
+        let m = MealModel(api: client, date: "2026-11-28", today: "2026-11-28")
+        await m.didConfirmDraft([meal(date: "2026-11-25", slot: nil)])
+
+        m.clearRecordedNotice()
+
+        #expect(m.recordedNotice == nil)
+    }
+}

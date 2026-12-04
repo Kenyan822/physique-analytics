@@ -35,7 +35,7 @@ struct CameraPicker: UIViewControllerRepresentable {
             didFinishPickingMediaWithInfo info: [UIImagePickerController.InfoKey: Any]
         ) {
             let image = info[.originalImage] as? UIImage
-            // **縮小はここでしない。** downscaleForEstimate に任せる
+            // **縮小はここでしない。** jpegForDraft に任せる
             // （ImageIO なので macOS でも動き、テストがある）
             onCapture(image?.jpegData(compressionQuality: 0.9))
         }

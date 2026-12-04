@@ -666,3 +666,61 @@ XCTAssertTrue(register.isHittable, "登録が押せる位置にあること")
 
 **ジョブごと skip にしない。** 必須チェック扱いのときにマージが止まる。
 ジョブは走らせたまま、重い段だけ `if:` を付ける。
+
+## iOS 26 のシミュレータにはカメラがある（#377）
+
+**状況**: 食事を撮る画面は、開いた瞬間にカメラを開く（`cameraIsAvailable` が true のとき）。
+UI テストは「シミュレータにはカメラが無い」前提で、テスト用の写真のボタンを押していた。
+iOS 26.5 のシミュレータでは `UIImagePickerController.isSourceTypeAvailable(.camera)` が true になり、
+**システムのカメラ画面がフォームを覆って、ボタンが `not hittable` で落ちた。**
+録画（xcresult の添付）のコマを見るまで原因が分からなかった。
+
+**その後**: 2026-11-28 に、カメラを自動で開くこと自体をやめた（撮ってある写真を選ぶことも多いため）。
+下の分岐も消した。シミュレータにカメラがあることと、Release でだけ落ちる罠は今も当てはまる。
+
+**判断（当時）**: UI テスト中はカメラを自動で開かない。`UITestSupport` は `#if DEBUG` の中にしか無いので、
+参照する側も分岐させる。
+
+```swift
+private var isUITesting: Bool {
+    #if DEBUG
+    UITestSupport.isActive
+    #else
+    false
+    #endif
+}
+```
+
+**理由**: 素で `UITestSupport.isActive` と書くと、Debug は通って **Release のビルドだけが落ちる**
+（`cannot find 'UITestSupport' in scope`）。UI テストも `xcodebuild build` も Debug なので気付けない。
+`-configuration Release` でも1回ビルドする。
+
+## 落ちた UI テストは xcresult の録画を見る
+
+`xcodebuild test` の出力は「押せない」「見つからない」しか言わない。画面で何が起きていたかは
+xcresult の添付（録画・UI の階層）にある。
+
+```bash
+R=$(ls -td ~/Library/Developer/Xcode/DerivedData/Physique-*/Logs/Test/*.xcresult | head -1)
+xcrun xcresulttool export attachments --path "$R" --output-path /tmp/xc
+ffmpeg -i /tmp/xc/*.mp4 -vf "fps=1,scale=360:-1" /tmp/xc/f_%02d.png   # 1秒ごとのコマ
+```
+
+録画はコマがまばらで、`-ss` で時刻を指定すると何も出ないことがある。`fps=1` で全部書き出して
+最後の方を見る。
+
+## 行が増えた直後のタップは届かないことがある
+
+写真を1枚足すとサムネイルの行が現れ、下の行がずれる。その最中に `tap()` すると、
+`isHittable` は true なのに**タップが空振りする**（押したはずのボタンが押されていない）。
+押せる状態が続くまで待ってから押す。
+
+```swift
+let hittable = NSPredicate(format: "isHittable == true")
+XCTWaiter().wait(for: [XCTNSPredicateExpectation(predicate: hittable, object: element)], timeout: 15)
+```
+
+## iOS 26 の confirmationDialog はボタンが2つ見つかる
+
+`app.buttons["confirmDiscardDraft"].tap()` が `Multiple matching elements found` で落ちる。
+同じボタンが階層に2回出てくる。`.firstMatch` で取る。

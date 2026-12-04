@@ -217,39 +217,107 @@ struct APIClient: Sendable {
         ).items
     }
 
-    /// 写真から PFC を推定する（要件 N-06 / #253）。
+    // MARK: - 食事の下書き（要件 N-06 / ADR-0019）
+
+    /// multipart/form-data の本文を組み立てる。
     ///
-    /// **結果は保存されていない。** 編集できる下書きとして返る。
-    /// 鍵が未設定なら 503（課金は発生しない）
-    func estimateMeal(image: Data, note: String?) async throws -> MealEstimate {
+    /// **同じ名前を何度でも足せる。** 写真も店の候補も、配列は同じ名前を並べて送る。
+    struct MultipartForm {
         let boundary = "physique-\(UUID().uuidString)"
-        var body = Data()
+        private var body = Data()
 
-        func append(_ s: String) { body.append(Data(s.utf8)) }
-
-        append("--\(boundary)\r\n")
-        append("Content-Disposition: form-data; name=\"image\"; filename=\"meal.jpg\"\r\n")
-        append("Content-Type: image/jpeg\r\n\r\n")
-        body.append(image)
-        append("\r\n")
-
-        // **量を添えると精度が大きく上がる**（写真だけでは食器のサイズが分からない）
-        if let note, !note.trimmingCharacters(in: .whitespaces).isEmpty {
+        mutating func field(_ name: String, _ value: String) {
             append("--\(boundary)\r\n")
-            append("Content-Disposition: form-data; name=\"note\"\r\n\r\n")
-            append(note)
+            append("Content-Disposition: form-data; name=\"\(name)\"\r\n\r\n")
+            append(value)
             append("\r\n")
         }
-        append("--\(boundary)--\r\n")
+
+        mutating func file(_ name: String, filename: String, type: String, data: Data) {
+            append("--\(boundary)\r\n")
+            append("Content-Disposition: form-data; name=\"\(name)\"; filename=\"\(filename)\"\r\n")
+            append("Content-Type: \(type)\r\n\r\n")
+            body.append(data)
+            append("\r\n")
+        }
+
+        func finish() -> Data {
+            var out = body
+            out.append(Data("--\(boundary)--\r\n".utf8))
+
+            return out
+        }
+
+        private mutating func append(_ s: String) { body.append(Data(s.utf8)) }
+    }
+
+    /// 写真と一言から下書きを作る。**約1分後に提案が出る**ので、待たずに閉じてよい。
+    ///
+    /// 写真は `photos` を同じ名前で並べる（送った順が写真の番号になる）。
+    /// 店の候補も同じく `places` を並べる。
+    func createMealDraft(_ upload: MealDraftUpload) async throws -> MealAgentDraft {
+        var form = MultipartForm()
+        for (i, photo) in upload.photos.enumerated() {
+            // **JPEG と申告する。** 呼ぶ側が JPEG に直している（HEIC はサーバが弾く）
+            form.file("photos", filename: "photo\(i + 1).jpg", type: "image/jpeg", data: photo)
+        }
+        // RFC 3339（`2026-11-28T03:30:00Z`）。サーバは `time.RFC3339` で読む
+        form.field("takenAt", upload.takenAt.formatted(.iso8601))
+        for place in upload.places {
+            form.field("places", place)
+        }
+        let note = upload.note.trimmingCharacters(in: .whitespacesAndNewlines)
+        if !note.isEmpty {
+            form.field("note", note)
+        }
 
         let data = try await sendMultipart(
-            "/v1/meals/estimate", boundary: boundary, body: body)
+            "/v1/meal-drafts", boundary: form.boundary, body: form.finish())
 
         do {
-            return try JSONDecoder().decode(MealEstimate.self, from: data)
+            return try JSONDecoder().decode(MealAgentDraft.self, from: data)
         } catch {
             throw APIError.decoding(error)
         }
+    }
+
+    /// 確認待ち（pending / running / proposed / failed）。新しい順
+    func listMealDrafts() async throws -> [MealAgentDraft] {
+        struct Response: Decodable { let items: [MealAgentDraft] }
+
+        return try await request(Response.self, "GET", "/v1/meal-drafts").items
+    }
+
+    func mealDraft(id: UUID) async throws -> MealAgentDraft {
+        try await request(MealAgentDraft.self, "GET", "/v1/meal-drafts/\(id.uuidString.lowercased())")
+    }
+
+    /// 一言・修正を足す。**`pending` に戻り、推定し直す**
+    func addMealDraftMessage(id: UUID, body: String) async throws -> MealAgentDraft {
+        struct Body: Encodable { let body: String }
+
+        return try await request(
+            MealAgentDraft.self, "POST",
+            "/v1/meal-drafts/\(id.uuidString.lowercased())/messages",
+            body: Body(body: body)
+        )
+    }
+
+    /// 提案を確定して記録する。**直した値を送ってよい**
+    func confirmMealDraft(id: UUID, items: [MealDraftItem]) async throws -> [Meal] {
+        struct Body: Encodable { let items: [MealDraftItem] }
+        struct Response: Decodable { let items: [Meal] }
+
+        return try await request(
+            Response.self, "POST",
+            "/v1/meal-drafts/\(id.uuidString.lowercased())/confirm",
+            body: Body(items: items)
+        ).items
+    }
+
+    /// 破棄する。サーバは行を消さず `discarded` にする
+    func discardMealDraft(id: UUID) async throws {
+        try await requestNoContent("DELETE", "/v1/meal-drafts/\(id.uuidString.lowercased())")
     }
 
     // MARK: - 食事（要件 N-01 / N-02 / N-05）

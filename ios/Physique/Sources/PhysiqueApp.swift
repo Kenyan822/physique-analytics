@@ -66,6 +66,16 @@ private struct MainTabs: View {
         return CoreLocationSource()
     }
 
+    /// 周辺の店（要件 N-06 / ADR-0019）。**UI テストでは MapKit を叩かない** ——
+    /// 結果が場所と時刻で変わり、テストが安定しない
+    private var placeSearch: PlaceSearch {
+        #if DEBUG
+        if UITestSupport.isActive { return UITestSupport.makePlaceSearch() }
+        #endif
+
+        return MapKitPlaceSearch()
+    }
+
     /// HealthKit（要件 B-01 / B-09）。**UI テストでは本物を挿さない** ——
     /// 位置情報と同じで、システムのダイアログが出るとテストから押せない。
     /// CI の素のシミュレータでこれを踏んだ
@@ -84,7 +94,7 @@ private struct MainTabs: View {
         TabView {
             // 位置は「近い順に並べる」を押したときだけ使う（要件 N-08）。
             // **開いただけでは聞かない**
-            MealView(api: api, location: location)
+            MealView(api: api, location: location, placeSearch: placeSearch)
                 .tabItem { Label("食事", systemImage: "fork.knife") }
             LogView(api: api)
                 .tabItem { Label("記録", systemImage: "dumbbell") }

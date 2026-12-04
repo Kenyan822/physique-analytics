@@ -1,5 +1,6 @@
 #if DEBUG
 import Foundation
+import UIKit
 
 /// UI テストのときだけ使う、通信もログインもしない組み立て。
 ///
@@ -42,6 +43,25 @@ enum UITestSupport {
     /// **本物の HealthKit を挿さない。** 同じ理由。
     /// CI の素のシミュレータで権限ダイアログに当たり、テストが落ちた
     static func makeHealth() -> HealthSource { StubHealth() }
+
+    /// **MapKit を叩かない。** 結果が場所と時刻で変わり、テストが安定しない。
+    /// 店名は架空のもの（公開リポジトリ）
+    static func makePlaceSearch() -> PlaceSearch { StubPlaceSearch() }
+
+    /// テスト用の写真。**読める画像にする** —— 送る前に JPEG に直すので、
+    /// 読めないバイト列だと「読めない」で止まる（MealDraftComposer）
+    static var samplePhoto: Data {
+        UIGraphicsImageRenderer(size: CGSize(width: 8, height: 8)).jpegData(withCompressionQuality: 0.7) { ctx in
+            UIColor.orange.setFill()
+            ctx.fill(CGRect(x: 0, y: 0, width: 8, height: 8))
+        }
+    }
+}
+
+private struct StubPlaceSearch: PlaceSearch {
+    func places(near here: Coordinate, radius: Double) async -> [NearbyPlace] {
+        [NearbyPlace(name: "テスト食堂", meters: 20), NearbyPlace(name: "テストカフェ", meters: 80)]
+    }
 }
 
 /// いつでも許可して、体重を1件返す偽物。
@@ -112,19 +132,17 @@ private final class StubTransport: HTTPTransport, @unchecked Sendable {
     private var foodItems: [[String: Any]] = []
     private var sessions: [[String: Any]] = []
     private var addedExercises: [[String: Any]] = []
+    /// 確認待ちの下書き（N-06）。**提案と失敗を1件ずつ置く** —— 開いて確定する口と、
+    /// 手入力に回す口の両方を押せるか見たい
+    private var mealDrafts: [[String: Any]] = [
+        StubTransport.draft(id: "dddddddd-0000-4000-8000-000000000001", status: "proposed"),
+        StubTransport.draft(id: "dddddddd-0000-4000-8000-000000000002", status: "failed"),
+    ]
 
     func send(_ request: URLRequest) async throws -> (Data, HTTPURLResponse) {
         let path = request.url?.path ?? ""
         let method = request.httpMethod ?? "GET"
 
-        // **推定だけはわざと遅くする。** 解析中の表示が出ているかを見たいので、
-        // 即答すると出た瞬間に消えてしまう。
-        // **数秒では足りない。** XCUITest は要素を探すのに毎回1秒前後かかり、
-        // 3秒にしたら「閉じかけのシート」を掴んで画面外だと判定していた。
-        // テストは「やめる」を押して打ち切るので、長くても待たされない
-        if path.hasSuffix("/v1/meals/estimate") {
-            try? await Task.sleep(for: .seconds(30))
-        }
         let body = request.httpBody.flatMap {
             try? JSONSerialization.jsonObject(with: $0) as? [String: Any]
         } ?? [:]
@@ -146,6 +164,58 @@ private final class StubTransport: HTTPTransport, @unchecked Sendable {
         path: String, method: String, body: [String: Any]
     ) -> ([String: Any], Int) {
         switch (method, path) {
+        // MARK: 食事の下書き（N-06 / ADR-0019）
+
+        case ("GET", let p) where p.hasSuffix("/v1/meal-drafts"):
+            return (["items": mealDrafts], 200)
+
+        // multipart なので body は読めない。中身は swift test が見ている
+        case ("POST", let p) where p.hasSuffix("/v1/meal-drafts"):
+            let d = Self.draft(id: UUID().uuidString.lowercased(), status: "pending")
+            mealDrafts.insert(d, at: 0)
+
+            return (d, 201)
+
+        // **推定中のままにする。** 「推定中」が出ることを見たい。すぐ提案に戻すと
+        // 出た瞬間に消える
+        case ("POST", let p) where p.hasSuffix("/messages"):
+            let id = lastPath(p, drop: 1)
+            guard let i = mealDrafts.firstIndex(where: { $0["id"] as? String == id }) else { return ([:], 404) }
+            mealDrafts[i]["status"] = "running"
+            mealDrafts[i]["updatedAt"] = "2026-11-28T03:40:00Z"
+            mealDrafts[i]["messages"] = [["body": body["body"] ?? "", "createdAt": "2026-11-28T03:40:00Z"]]
+
+            return (mealDrafts[i], 200)
+
+        case ("POST", let p) where p.hasSuffix("/confirm"):
+            let id = lastPath(p, drop: 1)
+            mealDrafts.removeAll { $0["id"] as? String == id }
+            let items = ((body["items"] as? [[String: Any]]) ?? []).map { item -> [String: Any] in
+                var meal = item
+                meal["id"] = UUID().uuidString.lowercased()
+                meal["date"] = JST.dateString()
+                meal["at"] = "12:30"
+                // 区分はサーバが時刻から決める（12:30 は昼食）
+                meal["slot"] = "昼食"
+                meal["source"] = "ai_estimated"
+                meal.removeValue(forKey: "options")
+                meals.append(meal)
+
+                return meal
+            }
+
+            return (["items": items], 200)
+
+        case ("GET", let p) where p.contains("/v1/meal-drafts/"):
+            guard let d = mealDrafts.first(where: { $0["id"] as? String == lastPath(p) }) else { return ([:], 404) }
+
+            return (d, 200)
+
+        case ("DELETE", let p) where p.contains("/v1/meal-drafts/"):
+            mealDrafts.removeAll { $0["id"] as? String == lastPath(p) }
+
+            return ([:], 204)
+
         // MARK: 筋トレ（#232）
 
         case ("GET", let p) where p.hasSuffix("/v1/exercises"):
@@ -341,23 +411,35 @@ private final class StubTransport: HTTPTransport, @unchecked Sendable {
         case ("GET", let p) where p.hasSuffix("/v1/meal-sets"):
             return (["items": []], 200)
 
-        // 写真からの推定（#321）。値は公開してよい架空のもの（ADR-0002）
-        case ("POST", let p) where p.hasSuffix("/v1/meals/estimate"):
-            return ([
-                "name": "鶏むねと白米",
-                "qty": "1皿",
-                "kcal": 520,
-                "proteinG": 45.0,
-                "fatG": 8.0,
-                "carbG": 62.0,
-                "confidence": "medium",
-                "note": "白米は茶碗1杯として見積もった",
-                "source": "ai_estimated",
-            ], 200)
-
         default:
             return (["items": []], 200)
         }
+    }
+
+    /// 下書き1件。値は公開してよい架空のもの（ADR-0002）
+    private static func draft(id: String, status: String) -> [String: Any] {
+        let proposal: Any = status == "proposed" ? [
+            "place": "テスト食堂",
+            "items": [
+                ["name": "からあげ定食", "qty": "1人前", "kcal": 850,
+                 "proteinG": 38.5, "fatG": 40.0, "carbG": 90.0, "options": ["ご飯大盛り"]],
+            ],
+            "photos": [["position": 0, "role": "dish", "reading": "からあげ定食"]],
+            "summary": "保存済みの成分表の行を使った",
+            "sources": [],
+            "confidence": "high",
+            "questions": [["text": "ご飯の量は？", "choices": ["小盛", "並盛", "大盛"]]],
+        ] as [String: Any] : NSNull()
+
+        return [
+            "id": id, "date": JST.dateString(), "at": "12:30", "status": status,
+            "placeCandidates": ["テスト食堂"],
+            "proposal": proposal,
+            "error": status == "failed" ? "写真を読めなかった" : NSNull(),
+            "photos": [["position": 0, "mimeType": "image/jpeg"]],
+            "messages": [],
+            "createdAt": "2026-11-28T03:30:00Z", "updatedAt": "2026-11-28T03:31:00Z",
+        ]
     }
 
     /// 推移グラフに点が出る状態を作る（#318）。

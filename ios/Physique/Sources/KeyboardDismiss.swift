@@ -74,10 +74,13 @@ extension View {
     /// 自動で送ることもできない。バーから1タップで送れるようにする。
     /// - Parameter action: バーの右端に置く主操作。**キーボードに隠れる位置に
     ///   置いた操作は押せない**（#202 の UI テストが検出した）ので、ここに逃がす
+    /// - Parameter secondary: 左寄せに置く2つ目の操作。**主操作の隣に並べない** ——
+    ///   「リセット」のような取り返しの要る操作を「記録」と押し間違えないため
     func keyboardFocusBar<F: Hashable>(
         focus: FocusState<F?>.Binding,
         order: [F],
-        action: (title: String, run: () -> Void)? = nil
+        action: (title: String, run: () -> Void)? = nil,
+        secondary: (title: String, run: () -> Void)? = nil
     ) -> some View {
         toolbar {
             ToolbarItemGroup(placement: .keyboard) {
@@ -97,6 +100,16 @@ extension View {
                 }
                 .disabled(index(focus.wrappedValue, in: order) == order.count - 1)
                 .accessibilityIdentifier("keyboardNext")
+
+                if let secondary {
+                    // **閉じてから実行する。** 結果（取り消しの口など）が
+                    // キーボードの下に出ても見えるように
+                    Button(secondary.title) {
+                        focus.wrappedValue = nil
+                        secondary.run()
+                    }
+                    .accessibilityIdentifier("keyboardSecondaryAction")
+                }
 
                 Spacer()
 
