@@ -396,6 +396,11 @@ struct APIClient: Sendable {
     }
 
     /// 手で決めた摂取目標（要件 N-05）。設定していなければ nil
+    /// 計画のフェーズ（P-01）。グラフに重ねる分だけ読む
+    func planPhases() async throws -> [PlanPhase] {
+        try await request(PlanPhases.self, "GET", "v1/plan").phases
+    }
+
     func manualTargets() async throws -> ManualTargets? {
         struct Response: Decodable { let targets: ManualTargets? }
 
