@@ -217,7 +217,7 @@ func (r *Transfer) ImportMeasures(ctx context.Context, rows []csvio.MeasureRow, 
 // ExportWorkouts は期間内のセットを種目名つきで返す。
 func (r *Transfer) ExportWorkouts(ctx context.Context, from, to *openapi_types.Date) ([]csvio.WorkoutRow, error) {
 	const q = `
-		select ws.date, e.name, s.set_no, s.weight_kg, s.reps, s.rir
+		select ws.date, e.name, s.set_no, s.weight_kg, s.reps, s.rir, s.bodyweight
 		from workout_sets s
 		join workout_sessions ws on ws.id = s.session_id and ws.deleted_at is null
 		join exercises e on e.id = s.exercise_id
@@ -235,7 +235,7 @@ func (r *Transfer) ExportWorkouts(ctx context.Context, from, to *openapi_types.D
 	out := make([]csvio.WorkoutRow, 0, 1024)
 	for rows.Next() {
 		var v csvio.WorkoutRow
-		if err := rows.Scan(&v.Date, &v.Exercise, &v.SetNo, &v.WeightKg, &v.Reps, &v.RIR); err != nil {
+		if err := rows.Scan(&v.Date, &v.Exercise, &v.SetNo, &v.WeightKg, &v.Reps, &v.RIR, &v.Bodyweight); err != nil {
 			return nil, fmt.Errorf("トレーニング記録を読めない: %w", err)
 		}
 		out = append(out, v)
@@ -355,19 +355,19 @@ func (r *Transfer) insertImportedSet(
 	ctx context.Context, sessionID, exerciseID string, v csvio.WorkoutRow, on OnDuplicate,
 ) (bool, error) {
 	const qSkip = `
-		insert into workout_sets (session_id, exercise_id, set_no, weight_kg, reps, rir)
-		values ($1, $2, $3, $4, $5, $6)
+		insert into workout_sets (session_id, exercise_id, set_no, weight_kg, reps, rir, bodyweight)
+		values ($1, $2, $3, $4, $5, $6, $7)
 		on conflict (session_id, exercise_id, set_no) where deleted_at is null do nothing`
 
 	const qOverwrite = `
-		insert into workout_sets (session_id, exercise_id, set_no, weight_kg, reps, rir)
-		values ($1, $2, $3, $4, $5, $6)
+		insert into workout_sets (session_id, exercise_id, set_no, weight_kg, reps, rir, bodyweight)
+		values ($1, $2, $3, $4, $5, $6, $7)
 		on conflict (session_id, exercise_id, set_no) where deleted_at is null do update set
 			exercise_id = excluded.exercise_id, weight_kg = excluded.weight_kg,
-			reps = excluded.reps, rir = excluded.rir, updated_at = $7`
+			reps = excluded.reps, rir = excluded.rir, bodyweight = excluded.bodyweight, updated_at = $8`
 
 	q := qSkip
-	args := []any{sessionID, exerciseID, v.SetNo, v.WeightKg, v.Reps, v.RIR}
+	args := []any{sessionID, exerciseID, v.SetNo, v.WeightKg, v.Reps, v.RIR, v.Bodyweight}
 	if on == OnDuplicateOverwrite {
 		q = qOverwrite
 		args = append(args, timeutil.Now())

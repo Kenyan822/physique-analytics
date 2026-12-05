@@ -35,6 +35,7 @@ describe("columnsOf", () => {
       "weight_kg",
       "reps",
       "rir",
+      "bodyweight",
     ]);
   });
 
