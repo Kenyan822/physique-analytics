@@ -66,6 +66,24 @@ final class BodyTests: XCTestCase {
         )
     }
 
+    /// #415。計画を重ねる。**フェーズの一覧が読めるところまで**見る
+    func test_推移で計画を重ねられる() {
+        let chart = app.buttons["bodyChart"]
+        XCTAssertTrue(chart.waitForExistence(timeout: UITimeout.normal), "推移の入口が出ること")
+        chart.tap()
+
+        let plan = app.segmentedControls["spanPicker"].buttons["計画"]
+        XCTAssertTrue(plan.waitForExistence(timeout: UITimeout.slow), "計画を選べること")
+        XCTAssertTrue(plan.isHittable, "押せる位置にあること")
+        plan.tap()
+
+        XCTAssertTrue(
+            app.staticTexts["減量A"].waitForExistence(timeout: UITimeout.slow), "フェーズの名前が出ること"
+        )
+        XCTAssertTrue(app.staticTexts["ブレイク"].exists, "これからのフェーズも出ること")
+        XCTAssertTrue(app.otherElements["trendChart"].firstMatch.exists, "グラフが出ること")
+    }
+
     /// 実機で「押しても反応しない」と言われた件。**押した結果が見えるところまで**見る
     func test_AppleHealthを押すと結果が出る() {
         let sync = app.buttons["syncHealth"]

@@ -395,6 +395,11 @@ struct APIClient: Sendable {
         try await requestNoContent("DELETE", "v1/food-items/\(id.uuidString.lowercased())")
     }
 
+    /// 計画のフェーズ（P-01）。グラフに重ねる分だけ読む
+    func planPhases() async throws -> [PlanPhase] {
+        try await request(PlanPhases.self, "GET", "v1/plan").phases
+    }
+
     /// 手で決めた摂取目標（要件 N-05）。設定していなければ nil
     func manualTargets() async throws -> ManualTargets? {
         struct Response: Decodable { let targets: ManualTargets? }
