@@ -25,7 +25,7 @@ final class LogInputTests: XCTestCase {
     /// 「種目を足す」からルーティンの n 番目を足す（#336）。
     ///
     /// **空から始まる**ので、入力まわりを見るテストは先にこれを呼ぶ
-    private func addFromRoutine(_ index: Int) {
+    private func addExercise(_ index: Int) {
         let add = app.buttons["addExercise"]
         XCTAssertTrue(add.waitForExistence(timeout: UITimeout.slow), "種目を足すが出ること")
         XCTAssertTrue(add.isHittable, "押せる位置にあること")
@@ -45,28 +45,23 @@ final class LogInputTests: XCTestCase {
         )
     }
 
-    /// #336。**ルーティンは並べず、選ぶときに一番上に出す。**
-    /// 実際にはやらない種目が並ぶと、その日やったものが埋もれる
-    func test_ルーティンは並ばず選ぶときに上に出る() {
+    /// #336 / #416。**空から始まる。** やった種目だけ足す
+    func test_最初は何も並ばず種目を足せる() {
         XCTAssertFalse(
-            app.buttons["routineRow"].waitForExistence(timeout: 2),
+            app.buttons["sessionRow"].waitForExistence(timeout: 2),
             "最初は何も並んでいないこと"
         )
+        XCTAssertFalse(app.buttons["changeDay"].exists, "何日目を変えるボタンは無いこと")
 
         let add = app.buttons["addExercise"]
         XCTAssertTrue(add.waitForExistence(timeout: UITimeout.slow), "種目を足すが出ること")
-        add.tap()
-
-        XCTAssertTrue(
-            app.staticTexts["今日のルーティン"].waitForExistence(timeout: UITimeout.normal),
-            "一番上に今日のルーティンが出ること"
-        )
+        XCTAssertTrue(add.isHittable, "押せる位置にあること")
     }
 
     func test_足した種目が並んで入力まで開ける() {
-        addFromRoutine(0)
+        addExercise(0)
 
-        let row = app.buttons["routineRow"].firstMatch
+        let row = app.buttons["sessionRow"].firstMatch
         XCTAssertTrue(row.waitForExistence(timeout: UITimeout.slow), "足した種目が並ぶこと")
         XCTAssertTrue(row.isHittable, "押せる位置にあること")
 
@@ -94,10 +89,10 @@ final class LogInputTests: XCTestCase {
     /// ジムではスーパーセットや種目間の確認で行き来する
     func test_複数の種目の入力欄が同時に開いている() {
         // **足しても一覧からは消えない。** 別の index を選ぶ
-        addFromRoutine(0)
-        addFromRoutine(1)
+        addExercise(0)
+        addExercise(1)
 
-        let rows = app.buttons.matching(identifier: "routineRow")
+        let rows = app.buttons.matching(identifier: "sessionRow")
         XCTAssertTrue(rows.firstMatch.waitForExistence(timeout: UITimeout.slow), "種目が出ること")
         XCTAssertGreaterThan(rows.count, 1, "2つ以上の種目が並んでいること")
 
@@ -113,10 +108,10 @@ final class LogInputTests: XCTestCase {
 
     /// #406。**最初にベンチ、最後にもう一度軽くベンチ。** 同じ種目を足すと別の行になる
     func test_同じ種目を足すと2行並ぶ() {
-        addFromRoutine(0)
-        addFromRoutine(0)
+        addExercise(0)
+        addExercise(0)
 
-        let rows = app.buttons.matching(identifier: "routineRow")
+        let rows = app.buttons.matching(identifier: "sessionRow")
         XCTAssertTrue(rows.firstMatch.waitForExistence(timeout: UITimeout.slow), "種目が出ること")
         XCTAssertEqual(rows.count, 2, "同じ種目が2行並ぶこと")
 
@@ -166,12 +161,11 @@ final class LogInputTests: XCTestCase {
     }
 
     /// #232 で踏んだ事故。足しても画面に何も起きなかった
-    func test_ルーティンに無い種目を足すと行が増えて入力まで開ける() {
+    func test_一覧の下の方の種目を足すと行が増えて入力まで開ける() {
         let add = app.buttons["addExercise"]
         XCTAssertTrue(add.waitForExistence(timeout: UITimeout.slow), "種目を足すが出ること")
         add.tap()
 
-        // スタブのルーティンは胸と脚だけ。大腿四頭の種目はこの日の想定に無い
         let lat = app.buttons["レッグエクステンション"]
         XCTAssertTrue(lat.waitForExistence(timeout: UITimeout.normal), "一覧に出ること")
         XCTAssertTrue(lat.isHittable, "押せる位置にあること")
@@ -197,7 +191,7 @@ final class LogInputTests: XCTestCase {
     /// 0 のままだとトン数も e1RM も 0 になる
     func test_自重を選べる() {
         // **空から始まる**（#336）。足した行はもう開いている（#337）
-        addFromRoutine(0)
+        addExercise(0)
 
         let toggle = app.buttons["bodyweightToggle"].firstMatch
         XCTAssertTrue(toggle.waitForExistence(timeout: UITimeout.normal), "自重が出ること")
@@ -213,7 +207,7 @@ final class LogInputTests: XCTestCase {
 
     /// #405。**アシストマシンの補助を正の数で打てる。** 加重と補助を押して切り替える
     func test_自重で補助に切り替えられる() {
-        addFromRoutine(0)
+        addExercise(0)
 
         let bodyweight = app.buttons["bodyweightToggle"].firstMatch
         XCTAssertTrue(bodyweight.waitForExistence(timeout: UITimeout.normal), "自重が出ること")
@@ -240,9 +234,9 @@ final class LogInputTests: XCTestCase {
 
     /// #256。**記録済みも入力中も同じ行**で、その場で直せるところまで。
     func test_セットが行で出てその場で直せる() {
-        addFromRoutine(0)
+        addExercise(0)
 
-        let row = app.buttons["routineRow"].firstMatch
+        let row = app.buttons["sessionRow"].firstMatch
         XCTAssertTrue(row.waitForExistence(timeout: UITimeout.slow), "足した種目が並ぶこと")
 
         // **押さない。足した時点で開いている**（#337）。押すと閉じる。
@@ -313,28 +307,6 @@ final class LogInputTests: XCTestCase {
         XCTAssertTrue(
             app.textFields["weightInput"].firstMatch.waitForExistence(timeout: UITimeout.slow),
             "登録した種目で入力が開くこと"
-        )
-    }
-
-    func test_Dayを手でずらせる() {
-        let change = app.buttons["changeDay"]
-        XCTAssertTrue(change.waitForExistence(timeout: UITimeout.slow), "変更が出ること")
-        XCTAssertTrue(change.isHittable, "押せる位置にあること")
-        change.tap()
-
-        XCTAssertTrue(
-            app.navigationBars["今日やる日"].waitForExistence(timeout: UITimeout.normal),
-            "選ぶ画面が開くこと"
-        )
-        let day2 = app.buttons["2日目  脚"]
-        XCTAssertTrue(day2.waitForExistence(timeout: UITimeout.normal), "別の Day が出ること")
-        XCTAssertTrue(day2.isHittable, "押せる位置にあること")
-        day2.tap()
-
-        // **押した結果まで見る**（#217 の反省）
-        XCTAssertTrue(
-            app.staticTexts["2 / 2日目  脚"].waitForExistence(timeout: UITimeout.normal),
-            "選んだ Day に切り替わること"
         )
     }
 
