@@ -102,28 +102,10 @@ private struct MainTabs: View {
                 .tabItem { Label("体組成", systemImage: "figure") }
             StreakView(api: api)
                 .tabItem { Label("継続", systemImage: "flame") }
-            SettingsView(auth: auth)
-                .tabItem { Label("設定", systemImage: "gearshape") }
+            MemoView(api: api)
+                .tabItem { Label("メモ", systemImage: "note.text") }
         }
-    }
-}
-
-/// ログアウトだけを置く。設定そのものは Web で触る（ADR-0009）
-private struct SettingsView: View {
-    let auth: AuthModel
-
-    var body: some View {
-        NavigationStack {
-            List {
-                Section {
-                    Button("ログアウト", role: .destructive) {
-                        Task { await auth.signOut() }
-                    }
-                } footer: {
-                    Text("フェーズや栄養の設定は Web で行う")
-                }
-            }
-            .navigationTitle("設定")
-        }
+        // 設定は各画面の右上の歯車から開く（SettingsButton.swift）
+        .environment(auth)
     }
 }

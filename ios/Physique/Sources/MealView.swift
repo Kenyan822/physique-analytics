@@ -59,6 +59,7 @@ struct MealView: View {
                 recorded
             }
             .navigationBarTitleDisplayMode(.inline)
+            .settingsButton()
             .toolbar {
                 ToolbarItem(placement: .principal) { dateNav }
                 // **撮る口と受け取る口を左に並べる**（N-06 / ADR-0019）。

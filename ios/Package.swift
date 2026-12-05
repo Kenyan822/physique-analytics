@@ -21,7 +21,7 @@ let package = Package(
                 "Info.plist", "PhysiqueApp.swift",
                 // UI と HealthKit は iOS 専用。macOS ビルドで落ちる
                 "LogView.swift", "BodyView.swift", "HealthKitSource.swift", "LoginView.swift", "MealView.swift",
-                "StreakView.swift",
+                "StreakView.swift", "MemoView.swift", "SettingsButton.swift",
                 // Charts の画面も iOS 専用。**畳み方は TrendSeries.swift 側にあり、
                 // そちらはテストがある**
                 "BodyChartView.swift", "MealChartView.swift", "TrendChart.swift",
