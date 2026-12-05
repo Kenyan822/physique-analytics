@@ -86,7 +86,8 @@ func run() error {
 		WithStreaks(repository.NewStreak(pool.DB())).
 		WithDays(repository.NewDay(pool.DB())).
 		// 推定のジョブは任意。未設定なら下書きは推定待ちのまま残る
-		WithMealDrafts(repository.NewMealDraft(pool.DB()), r2, mealAgentLauncher(ctx, cfg)))
+		WithMealDrafts(repository.NewMealDraft(pool.DB()), r2, mealAgentLauncher(ctx, cfg)).
+		WithMemo(repository.NewMemo(pool.DB())))
 
 	if cfg.AuthDisabled {
 		// ローカル開発専用。本番でこのログが出ていたら設定ミス

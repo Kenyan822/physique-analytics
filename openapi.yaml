@@ -49,6 +49,8 @@ tags:
     description: オフライン同期
   - name: transfer
     description: CSV インポート / エクスポート
+  - name: memo
+    description: 自由メモ
 
 paths:
   # パスは /healthz にしない。Cloud Run の Google Frontend が
@@ -1161,6 +1163,41 @@ paths:
                     items: { $ref: "#/components/schemas/Meal" }
         "401": { $ref: "#/components/responses/Unauthorized" }
         "404": { $ref: "#/components/responses/NotFound" }
+        "422": { $ref: "#/components/responses/ValidationFailed" }
+
+  /v1/memo:
+    get:
+      operationId: getMemo
+      tags: [memo]
+      summary: 自由メモを返す（要件 G-01 / #414）
+      description: |
+        1 枚だけのメモ。まだ書いていなければ本文は空文字で、`updatedAt` は無い
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Memo" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+    put:
+      operationId: putMemo
+      tags: [memo]
+      summary: 自由メモを丸ごと置き換える（要件 G-01 / #414）
+      description: |
+        本文を全置換する。**後から届いたものが勝つ**（ADR-0014 と同じ LWW）。
+        利用者は 1 人で、同時に 2 台で書く想定が無いため、版の突き合わせはしない
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/MemoInput" }
+      responses:
+        "200":
+          description: 保存後のメモ
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Memo" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
         "422": { $ref: "#/components/responses/ValidationFailed" }
 
   /v1/targets/manual:
@@ -2666,6 +2703,27 @@ components:
           type: array
           description: 省くか空なら引数なし
           items: { $ref: "#/components/schemas/FoodItemComponent" }
+
+    Memo:
+      type: object
+      required: [body]
+      properties:
+        body:
+          type: string
+          description: 本文。まだ書いていなければ空文字
+        updatedAt:
+          type: string
+          format: date-time
+          description: 最後に保存した時刻。まだ書いていなければ無い
+
+    MemoInput:
+      type: object
+      required: [body]
+      properties:
+        body:
+          type: string
+          maxLength: 20000
+          description: 本文。空文字も可（全部消す）
 
     ManualTargets:
       type: object
