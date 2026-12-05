@@ -27,9 +27,7 @@ type DayRecords struct {
 // DayWorkout はその日の筋トレ。
 type DayWorkout struct {
 	TemplateName *string
-	// DayOrder は有効なルーティンの何日目か。ルーティンに無ければ nil
-	DayOrder  *int
-	Exercises []DayExercise
+	Exercises    []DayExercise
 }
 
 // DayExercise は種目ごとの集計。
@@ -113,18 +111,14 @@ func (r *Day) Records(ctx context.Context, date time.Time) (DayRecords, error) {
 
 // workout は date の筋トレを返す。セットが1件も無ければ nil。
 func (r *Day) workout(ctx context.Context, date string) (*DayWorkout, error) {
-	// 何日目かは有効なルーティンから引く（有効なのは1つ。routines_one_active）。
-	// ルーティンに無いテンプレートは left join で null になる
 	rows, err := r.db.Query(ctx, `
-		select t.name, rd.day_order, s.exercise_id, e.name, count(*), max(s.weight_kg)::float8
+		select t.name, s.exercise_id, e.name, count(*), max(s.weight_kg)::float8
 		from workout_sessions ws
 			join workout_sets s on s.session_id = ws.id and s.deleted_at is null
 			join exercises e on e.id = s.exercise_id
 			left join templates t on t.id = ws.template_id
-			left join routine_days rd on rd.template_id = ws.template_id
-				and rd.routine_id = (select id from routines where is_active and deleted_at is null)
 		where ws.deleted_at is null and ws.date = $1::date
-		group by ws.id, t.name, rd.day_order, s.exercise_id, e.name
+		group by ws.id, t.name, s.exercise_id, e.name
 		order by ws.created_at, min(s.set_no), e.name`, date)
 	if err != nil {
 		return nil, fmt.Errorf("筋トレを引けない: %w", err)
@@ -135,17 +129,16 @@ func (r *Day) workout(ctx context.Context, date string) (*DayWorkout, error) {
 	byExercise := map[uuid.UUID]int{} // 同じ日に複数セッションがあっても種目は1行にまとめる
 	for rows.Next() {
 		var (
-			tname    *string
-			dayOrder *int
-			id       uuid.UUID
-			ex       DayExercise
+			tname *string
+			id    uuid.UUID
+			ex    DayExercise
 		)
-		if err := rows.Scan(&tname, &dayOrder, &id, &ex.Name, &ex.SetCount, &ex.TopWeightKg); err != nil {
+		if err := rows.Scan(&tname, &id, &ex.Name, &ex.SetCount, &ex.TopWeightKg); err != nil {
 			return nil, fmt.Errorf("筋トレを読めない: %w", err)
 		}
 
 		if out == nil {
-			out = &DayWorkout{TemplateName: tname, DayOrder: dayOrder}
+			out = &DayWorkout{TemplateName: tname}
 		}
 		if i, ok := byExercise[id]; ok {
 			out.Exercises[i].SetCount += ex.SetCount
