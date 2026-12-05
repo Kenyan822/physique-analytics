@@ -131,6 +131,7 @@ private final class StubTransport: HTTPTransport, @unchecked Sendable {
     private var manualTargets: [String: Any]?
     private var foodItems: [[String: Any]] = []
     private var sessions: [[String: Any]] = []
+    private var memoBody = ""
     private var addedExercises: [[String: Any]] = []
     /// 確認待ちの下書き（N-06）。**提案と失敗を1件ずつ置く** —— 開いて確定する口と、
     /// 手入力に回す口の両方を押せるか見たい
@@ -246,6 +247,13 @@ private final class StubTransport: HTTPTransport, @unchecked Sendable {
                      "setNo": 1, "weightKg": 80, "reps": 8, "rir": 2],
                 ],
             ], 200)
+
+        case ("GET", let p) where p.hasSuffix("/v1/memo"):
+            return (["body": memoBody], 200)
+
+        case ("PUT", let p) where p.hasSuffix("/v1/memo"):
+            memoBody = body["body"] as? String ?? ""
+            return (["body": memoBody, "updatedAt": "2026-12-05T12:30:00+09:00"], 200)
 
         case ("GET", let p) where p.hasSuffix("/v1/routines/today"):
             return (Self.routine, 200)
