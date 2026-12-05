@@ -247,9 +247,6 @@ private final class StubTransport: HTTPTransport, @unchecked Sendable {
                 ],
             ], 200)
 
-        case ("GET", let p) where p.hasSuffix("/v1/routines/today"):
-            return (Self.routine, 200)
-
         case ("GET", let p) where p.hasSuffix("/v1/workout-sessions"):
             return (["items": sessions], 200)
 
@@ -539,36 +536,6 @@ private final class StubTransport: HTTPTransport, @unchecked Sendable {
         ["id": ids[3], "name": "レッグエクステンション", "muscleGroup": "大腿四頭", "isCompound": false],
     ] }
 
-    private static var routine: [String: Any] { [
-        "date": "2026-09-21",
-        "routineName": "テスト",
-        "todayOrder": 1,
-        "days": [
-            [
-                "dayOrder": 1, "templateId": ids[4], "templateName": "胸",
-                "items": [
-                    [
-                        "exerciseId": ids[0], "exerciseName": "ベンチプレス",
-                        "muscleGroup": "胸", "order": 1, "targetSets": 5,
-                        "targetRepsMin": 6, "targetRepsMax": 10,
-                    ],
-                    [
-                        "exerciseId": ids[1], "exerciseName": "ダンベルフライ",
-                        "muscleGroup": "胸", "order": 2, "targetSets": 3,
-                    ],
-                ],
-            ],
-            [
-                "dayOrder": 2, "templateId": ids[5], "templateName": "脚",
-                "items": [
-                    [
-                        "exerciseId": ids[2], "exerciseName": "スクワット",
-                        "muscleGroup": "大腿四頭", "order": 1, "targetSets": 4,
-                    ],
-                ],
-            ],
-        ],
-    ] }
 
     private func problem(_ detail: String) -> [String: Any] {
         ["type": "about:blank", "title": "目標を出せない", "status": 422, "detail": detail]

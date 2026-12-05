@@ -106,17 +106,6 @@ struct APIClient: Sendable {
     }
 
     /// 前回の実施内容（要件 T-02）。
-    /// 今日やる想定の種目（要件 T-01 / #232）。
-    ///
-    /// **前回値も一緒に返る。** 行ごとに `lastPerformance` を叩くと
-    /// 画面を開くたびに種目数ぶんの往復になる
-    func todayRoutine(date: String? = nil) async throws -> TodayRoutine {
-        let q = date.map { [URLQueryItem(name: "date", value: $0)] } ?? []
-
-        return try await request(TodayRoutine.self, "GET", "v1/routines/today", query: q)
-    }
-
-    /// 前回の実施内容（要件 T-02）。
     ///
     /// **`before` を渡す。** 省くと今日を含めた最新が返り、
     /// 「前回」に今打った値が出る（#257・実機で踏んだ）
