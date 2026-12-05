@@ -1117,6 +1117,21 @@ type MealSuggestion struct {
 	Qty      *string             `json:"qty,omitempty"`
 }
 
+// Memo defines model for Memo.
+type Memo struct {
+	// Body 本文。まだ書いていなければ空文字
+	Body string `json:"body"`
+
+	// UpdatedAt 最後に保存した時刻。まだ書いていなければ無い
+	UpdatedAt *time.Time `json:"updatedAt,omitempty"`
+}
+
+// MemoInput defines model for MemoInput.
+type MemoInput struct {
+	// Body 本文。空文字も可（全部消す）
+	Body string `json:"body"`
+}
+
 // MonthlyTarget defines model for MonthlyTarget.
 type MonthlyTarget struct {
 	BodyfatPct float32 `json:"bodyfatPct"`
@@ -1822,6 +1837,9 @@ type UpdateMealJSONRequestBody = MealInput
 // PutMeasurementJSONRequestBody defines body for PutMeasurement for application/json ContentType.
 type PutMeasurementJSONRequestBody = BodyMeasurementInput
 
+// PutMemoJSONRequestBody defines body for PutMemo for application/json ContentType.
+type PutMemoJSONRequestBody = MemoInput
+
 // CreatePhotoUploadJSONRequestBody defines body for CreatePhotoUpload for application/json ContentType.
 type CreatePhotoUploadJSONRequestBody = PhotoUploadInput
 
@@ -2004,6 +2022,12 @@ type ServerInterface interface {
 	// GetLatestMeasurement 直近の周囲長
 	// (GET /v1/measurements/latest)
 	GetLatestMeasurement(w http.ResponseWriter, r *http.Request)
+	// GetMemo 自由メモを返す（要件 G-01 /
+	// (GET /v1/memo)
+	GetMemo(w http.ResponseWriter, r *http.Request)
+	// PutMemo 自由メモを丸ごと置き換える（要件 G-01 /
+	// (PUT /v1/memo)
+	PutMemo(w http.ResponseWriter, r *http.Request)
 	// ListPhotos 写真の一覧
 	// (GET /v1/photos)
 	ListPhotos(w http.ResponseWriter, r *http.Request, params ListPhotosParams)
@@ -3291,6 +3315,34 @@ func (siw *ServerInterfaceWrapper) GetLatestMeasurement(w http.ResponseWriter, r
 	handler.ServeHTTP(w, r)
 }
 
+// GetMemo operation middleware
+func (siw *ServerInterfaceWrapper) GetMemo(w http.ResponseWriter, r *http.Request) {
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.GetMemo(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// PutMemo operation middleware
+func (siw *ServerInterfaceWrapper) PutMemo(w http.ResponseWriter, r *http.Request) {
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.PutMemo(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
 // ListPhotos operation middleware
 func (siw *ServerInterfaceWrapper) ListPhotos(w http.ResponseWriter, r *http.Request) {
 
@@ -4292,6 +4344,8 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 	m.HandleFunc(http.MethodDelete+" "+options.BaseURL+"/v1/meal-sets/{mealSetId}", wrapper.DeleteMealSet)
 	m.HandleFunc(http.MethodPut+" "+options.BaseURL+"/v1/meal-sets/{mealSetId}", wrapper.UpdateMealSet)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v1/meal-sets/{mealSetId}/apply", wrapper.ApplyMealSet)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/memo", wrapper.GetMemo)
+	m.HandleFunc(http.MethodPut+" "+options.BaseURL+"/v1/memo", wrapper.PutMemo)
 	m.HandleFunc(http.MethodDelete+" "+options.BaseURL+"/v1/targets/manual", wrapper.DeleteManualTargets)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/targets/manual", wrapper.GetManualTargets)
 	m.HandleFunc(http.MethodPut+" "+options.BaseURL+"/v1/targets/manual", wrapper.PutManualTargets)
@@ -6971,6 +7025,97 @@ func (response GetLatestMeasurement401ApplicationProblemPlusJSONResponse) VisitG
 	return err
 }
 
+type GetMemoRequestObject struct {
+}
+
+type GetMemoResponseObject interface {
+	VisitGetMemoResponse(w http.ResponseWriter) error
+}
+
+type GetMemo200JSONResponse Memo
+
+func (response GetMemo200JSONResponse) VisitGetMemoResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetMemo401ApplicationProblemPlusJSONResponse struct {
+	UnauthorizedApplicationProblemPlusJSONResponse
+}
+
+func (response GetMemo401ApplicationProblemPlusJSONResponse) VisitGetMemoResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type PutMemoRequestObject struct {
+	Body *PutMemoJSONRequestBody
+}
+
+type PutMemoResponseObject interface {
+	VisitPutMemoResponse(w http.ResponseWriter) error
+}
+
+type PutMemo200JSONResponse Memo
+
+func (response PutMemo200JSONResponse) VisitPutMemoResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type PutMemo401ApplicationProblemPlusJSONResponse struct {
+	UnauthorizedApplicationProblemPlusJSONResponse
+}
+
+func (response PutMemo401ApplicationProblemPlusJSONResponse) VisitPutMemoResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type PutMemo422ApplicationProblemPlusJSONResponse struct {
+	ValidationFailedApplicationProblemPlusJSONResponse
+}
+
+func (response PutMemo422ApplicationProblemPlusJSONResponse) VisitPutMemoResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(422)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
 type ListPhotosRequestObject struct {
 	Params ListPhotosParams
 }
@@ -8787,6 +8932,12 @@ type StrictServerInterface interface {
 	// GetLatestMeasurement 直近の周囲長
 	// (GET /v1/measurements/latest)
 	GetLatestMeasurement(ctx context.Context, request GetLatestMeasurementRequestObject) (GetLatestMeasurementResponseObject, error)
+	// GetMemo 自由メモを返す（要件 G-01 /
+	// (GET /v1/memo)
+	GetMemo(ctx context.Context, request GetMemoRequestObject) (GetMemoResponseObject, error)
+	// PutMemo 自由メモを丸ごと置き換える（要件 G-01 /
+	// (PUT /v1/memo)
+	PutMemo(ctx context.Context, request PutMemoRequestObject) (PutMemoResponseObject, error)
 	// ListPhotos 写真の一覧
 	// (GET /v1/photos)
 	ListPhotos(ctx context.Context, request ListPhotosRequestObject) (ListPhotosResponseObject, error)
@@ -10252,6 +10403,61 @@ func (sh *strictHandler) GetLatestMeasurement(w http.ResponseWriter, r *http.Req
 		sh.options.ResponseErrorHandlerFunc(w, r, err)
 	} else if validResponse, ok := response.(GetLatestMeasurementResponseObject); ok {
 		if err := validResponse.VisitGetLatestMeasurementResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// GetMemo operation middleware
+func (sh *strictHandler) GetMemo(w http.ResponseWriter, r *http.Request) {
+	var request GetMemoRequestObject
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.GetMemo(ctx, request.(GetMemoRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "GetMemo")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(GetMemoResponseObject); ok {
+		if err := validResponse.VisitGetMemoResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// PutMemo operation middleware
+func (sh *strictHandler) PutMemo(w http.ResponseWriter, r *http.Request) {
+	var request PutMemoRequestObject
+
+	var body PutMemoJSONRequestBody
+	if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.PutMemo(ctx, request.(PutMemoRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "PutMemo")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(PutMemoResponseObject); ok {
+		if err := validResponse.VisitPutMemoResponse(w); err != nil {
 			sh.options.ResponseErrorHandlerFunc(w, r, err)
 		}
 	} else if response != nil {

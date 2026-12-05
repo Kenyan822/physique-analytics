@@ -696,6 +696,31 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/memo": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * 自由メモを返す（要件 G-01 /
+         * @description 1 枚だけのメモ。まだ書いていなければ本文は空文字で、`updatedAt` は無い
+         */
+        get: operations["getMemo"];
+        /**
+         * 自由メモを丸ごと置き換える（要件 G-01 /
+         * @description 本文を全置換する。**後から届いたものが勝つ**（ADR-0014 と同じ LWW）。
+         *     利用者は 1 人で、同時に 2 台で書く想定が無いため、版の突き合わせはしない
+         */
+        put: operations["putMemo"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/targets/manual": {
         parameters: {
             query?: never;
@@ -1714,6 +1739,19 @@ export interface components {
             carbG?: number | null;
             /** @description 省くか空なら引数なし */
             components?: components["schemas"]["FoodItemComponent"][];
+        };
+        Memo: {
+            /** @description 本文。まだ書いていなければ空文字 */
+            body: string;
+            /**
+             * Format: date-time
+             * @description 最後に保存した時刻。まだ書いていなければ無い
+             */
+            updatedAt?: string;
+        };
+        MemoInput: {
+            /** @description 本文。空文字も可（全部消す） */
+            body: string;
         };
         /**
          * @description 手で決めた摂取目標（要件 N-05）。履歴のうち、ある日に適用される1件。
@@ -3569,6 +3607,53 @@ export interface operations {
             };
             401: components["responses"]["Unauthorized"];
             404: components["responses"]["NotFound"];
+            422: components["responses"]["ValidationFailed"];
+        };
+    };
+    getMemo: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Memo"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+        };
+    };
+    putMemo: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["MemoInput"];
+            };
+        };
+        responses: {
+            /** @description 保存後のメモ */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Memo"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
             422: components["responses"]["ValidationFailed"];
         };
     };
