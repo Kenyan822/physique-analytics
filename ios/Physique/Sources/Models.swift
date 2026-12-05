@@ -43,6 +43,8 @@ struct WorkoutSet: Codable, Identifiable, Hashable, Sendable {
     let id: UUID
     let sessionId: UUID
     let exerciseId: UUID
+    /// どの塊（その日の種目の行）のセットか（#406）。塊ができる前の記録は nil
+    var sessionExerciseId: UUID?
     let setNo: Int
     let weightKg: Double
     /// 自重の種目か（#335）。**立っているときの挙上重量は
@@ -58,6 +60,7 @@ struct WorkoutSet: Codable, Identifiable, Hashable, Sendable {
         id = try c.decode(UUID.self, forKey: .id)
         sessionId = try c.decode(UUID.self, forKey: .sessionId)
         exerciseId = try c.decode(UUID.self, forKey: .exerciseId)
+        sessionExerciseId = try c.decodeIfPresent(UUID.self, forKey: .sessionExerciseId)
         setNo = try c.decode(Int.self, forKey: .setNo)
         weightKg = try c.decode(Double.self, forKey: .weightKg)
         bodyweight = try c.decodeIfPresent(Bool.self, forKey: .bodyweight) ?? false
@@ -65,11 +68,12 @@ struct WorkoutSet: Codable, Identifiable, Hashable, Sendable {
         rir = try c.decodeIfPresent(Int.self, forKey: .rir)
     }
 
-    init(id: UUID, sessionId: UUID, exerciseId: UUID, setNo: Int,
+    init(id: UUID, sessionId: UUID, exerciseId: UUID, sessionExerciseId: UUID? = nil, setNo: Int,
          weightKg: Double, bodyweight: Bool = false, reps: Int, rir: Int? = nil) {
         self.id = id
         self.sessionId = sessionId
         self.exerciseId = exerciseId
+        self.sessionExerciseId = sessionExerciseId
         self.setNo = setNo
         self.weightKg = weightKg
         self.bodyweight = bodyweight
@@ -88,14 +92,41 @@ struct WorkoutSession: Codable, Identifiable, Hashable, Sendable {
     var exercises: [SessionExercise]?
 }
 
-/// その日の種目リストの1行（#242）。
+/// その日の種目リストの1行（#242）。**1行 = 1つの塊**（#406）。
+/// 同じ種目が同じ日に2行あれば、別の `id` になる
 struct SessionExercise: Codable, Identifiable, Hashable, Sendable {
-    var id: UUID { exerciseId }
-
+    /// 塊の id。セットの `sessionExerciseId` がこれを指す
+    let id: UUID
     let exerciseId: UUID
     let exerciseName: String
     let muscleGroup: MuscleGroup
     let itemOrder: Int
+
+    // 足したばかりの項目は decodeIfPresent で読む（WorkoutSet と同じ理由）。
+    // 塊を返さない古いサーバでは種目 id を塊の代わりにする（1種目1行だった）
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        exerciseId = try c.decode(UUID.self, forKey: .exerciseId)
+        id = try c.decodeIfPresent(UUID.self, forKey: .id) ?? exerciseId
+        exerciseName = try c.decode(String.self, forKey: .exerciseName)
+        muscleGroup = try c.decode(MuscleGroup.self, forKey: .muscleGroup)
+        itemOrder = try c.decode(Int.self, forKey: .itemOrder)
+    }
+
+    init(id: UUID, exerciseId: UUID, exerciseName: String, muscleGroup: MuscleGroup, itemOrder: Int) {
+        self.id = id
+        self.exerciseId = exerciseId
+        self.exerciseName = exerciseName
+        self.muscleGroup = muscleGroup
+        self.itemOrder = itemOrder
+    }
+}
+
+/// 種目リストの全置換で送る1行（#406）。
+struct SessionExerciseItemInput: Codable, Sendable {
+    /// 塊の id。**nil ならサーバが振る**（まだサーバに無い行）
+    var id: UUID?
+    var exerciseId: UUID
 }
 
 /// 前回の実施内容（要件 T-02）。入力速度を決める最重要データ。
@@ -121,6 +152,8 @@ struct WorkoutSetInput: Codable, Sendable {
     /// クライアントが生成する UUID。再送の冪等性に使う（ADR-0014）
     var id: UUID?
     var exerciseId: UUID
+    /// どの塊に入れるか（#406）。**nil ならサーバがその種目の最後の塊に入れる**
+    var sessionExerciseId: UUID?
     var setNo: Int
     var weightKg: Double
     var bodyweight: Bool = false

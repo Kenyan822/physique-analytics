@@ -5,6 +5,8 @@ import { serverApi } from "@/lib/api/server";
 
 import { formatJstDate, todayJst } from "@/lib/jst";
 
+import { setTonnage, weightLabel } from "./log/summary";
+
 export default async function Home() {
   const date = todayJst();
   const api = serverApi();
@@ -27,7 +29,7 @@ export default async function Home() {
   }
 
   const sets = today?.sets ?? [];
-  const tonnage = sets.reduce((sum, s) => sum + s.weightKg * s.reps, 0);
+  const tonnage = sets.reduce((sum, s) => sum + setTonnage(s), 0);
 
   return (
     <>
@@ -67,7 +69,7 @@ export default async function Home() {
                     <ul className="tnum flex flex-wrap gap-2 text-sm">
                       {list.map((s) => (
                         <li key={s.id} className="rounded-lg bg-surface-2 px-2 py-1">
-                          {s.weightKg}×{s.reps}
+                          {weightLabel(s.weightKg, s.bodyweight)}×{s.reps}
                           {s.rir != null && <span className="text-muted">@{s.rir}</span>}
                         </li>
                       ))}

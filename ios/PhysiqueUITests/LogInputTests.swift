@@ -111,6 +111,30 @@ final class LogInputTests: XCTestCase {
         XCTAssertTrue(weights.element(boundBy: 1).isHittable, "2つ目が押せること")
     }
 
+    /// #406。**最初にベンチ、最後にもう一度軽くベンチ。** 同じ種目を足すと別の行になる
+    func test_同じ種目を足すと2行並ぶ() {
+        addFromRoutine(0)
+        addFromRoutine(0)
+
+        let rows = app.buttons.matching(identifier: "routineRow")
+        XCTAssertTrue(rows.firstMatch.waitForExistence(timeout: UITimeout.slow), "種目が出ること")
+        XCTAssertEqual(rows.count, 2, "同じ種目が2行並ぶこと")
+
+        // **それぞれに入力欄がある。** 2行目が1行目の入力欄を共有していないこと
+        let weights = app.textFields.matching(identifier: "weightInput")
+        XCTAssertTrue(weights.firstMatch.waitForExistence(timeout: UITimeout.normal))
+        XCTAssertEqual(weights.count, 2, "行ごとに入力欄が出ること")
+
+        // **2行目も押せること**（#202）。末尾に入るので画面外から始まりうる
+        let second = rows.element(boundBy: 1)
+        var tries = 0
+        while !second.isHittable, tries < 6 {
+            app.swipeUp()
+            tries += 1
+        }
+        XCTAssertTrue(second.isHittable, "2行目が押せる位置に来ること")
+    }
+
     func test_種目を足す場所からカテゴリ別に選べる() {
         let add = app.buttons["addExercise"]
         XCTAssertTrue(add.waitForExistence(timeout: UITimeout.slow), "種目を足すが出ること")
@@ -179,12 +203,39 @@ final class LogInputTests: XCTestCase {
         XCTAssertTrue(toggle.waitForExistence(timeout: UITimeout.normal), "自重が出ること")
         XCTAssertTrue(toggle.isHittable, "押せる位置にあること")
 
-        // **押した結果まで見る**（#217 の反省）。単位が「+kg」に変わる
+        // **押した結果まで見る**（#217 の反省）。単位の代わりに「加重」が出る
         toggle.tap()
         XCTAssertTrue(
-            app.staticTexts["+kg"].firstMatch.waitForExistence(timeout: UITimeout.normal),
+            app.buttons["assistToggle"].firstMatch.waitForExistence(timeout: UITimeout.normal),
             "自重にすると加重のぶんを入れる欄だと分かること"
         )
+    }
+
+    /// #405。**アシストマシンの補助を正の数で打てる。** 加重と補助を押して切り替える
+    func test_自重で補助に切り替えられる() {
+        addFromRoutine(0)
+
+        let bodyweight = app.buttons["bodyweightToggle"].firstMatch
+        XCTAssertTrue(bodyweight.waitForExistence(timeout: UITimeout.normal), "自重が出ること")
+        bodyweight.tap()
+
+        let assist = app.buttons["assistToggle"].firstMatch
+        XCTAssertTrue(assist.waitForExistence(timeout: UITimeout.normal), "加重 / 補助が出ること")
+        XCTAssertTrue(assist.isHittable, "押せる位置にあること")
+        XCTAssertEqual(assist.label, "加重", "最初は加重であること")
+
+        // **押した結果まで見る**（#217 の反省）
+        assist.tap()
+        XCTAssertTrue(
+            app.buttons.matching(identifier: "assistToggle")
+                .matching(NSPredicate(format: "label == %@", "補助"))
+                .firstMatch.waitForExistence(timeout: UITimeout.normal),
+            "押すと補助に変わること"
+        )
+        // 重さの欄も届いたままであること（ボタンが増えて行からはみ出していない）
+        XCTAssertTrue(app.textFields["weightInput"].firstMatch.isHittable, "重量が打てる位置にあること")
+        XCTAssertTrue(app.textFields["rirInput"].firstMatch.isHittable, "RIR が打てる位置にあること")
+        XCTAssertTrue(bodyweight.isHittable, "自重も押せる位置にあること")
     }
 
     /// #256。**記録済みも入力中も同じ行**で、その場で直せるところまで。

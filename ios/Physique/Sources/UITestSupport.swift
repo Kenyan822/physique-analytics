@@ -264,15 +264,17 @@ private final class StubTransport: HTTPTransport, @unchecked Sendable {
 
         // その日の種目リストを全置換する（#242）
         case ("PUT", let p) where p.hasSuffix("/exercises"):
-            let ids = (body["exerciseIds"] as? [String]) ?? []
+            // **塊（行）で受ける**（#406）。同じ種目が2行ありうる。id が無ければここで振る
+            let sent = (body["items"] as? [[String: Any]]) ?? []
             // **登録したばかりの種目も引けるようにする。** ここから漏れると
             // 全置換の応答に載らず、画面から行が消える
             let byId = Dictionary(uniqueKeysWithValues:
-                (Self.exercises + addedExercises).map { ($0["id"] as? String ?? "", $0) })
-            let items = ids.enumerated().compactMap { i, id -> [String: Any]? in
-                guard let e = byId[id] else { return nil }
+                (Self.exercises + addedExercises).map { (($0["id"] as? String ?? "").lowercased(), $0) })
+            let items = sent.enumerated().compactMap { i, it -> [String: Any]? in
+                guard let ex = it["exerciseId"] as? String, let e = byId[ex.lowercased()] else { return nil }
 
-                return ["exerciseId": id, "exerciseName": e["name"] as Any,
+                return ["id": (it["id"] as? String) ?? UUID().uuidString.lowercased(),
+                        "exerciseId": ex, "exerciseName": e["name"] as Any,
                         "muscleGroup": e["muscleGroup"] as Any, "itemOrder": i + 1]
             }
             if let i = sessions.firstIndex(where: { $0["id"] as? String == lastPath(p, drop: 1) }) {

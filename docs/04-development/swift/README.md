@@ -25,6 +25,7 @@ Go 側は [docs/04-development/go/](../go/)。
 | [auth.md](auth.md) | **起動からトークンが `Authorization` に載るまで**。Keychain と自動更新 |
 | [food-master.md](food-master.md) | **食品マスタ**。Go と Swift が同じ計算を持つ理由、一致の固定、`init` を本体に書くと合成が消える話 |
 | [location.md](location.md) | **位置情報**。端末内だけで並べ替える仕組み、CoreLocation を `async` にする、`sorted` が安定でない話 |
+| [session-rows.md](session-rows.md) | **その日の種目の行**。行の id を種目から塊に移す、仮の id を応答で置き換える、`decodeIfPresent` の既定値、符号を欄に持たない |
 | [meal-drafts.md](meal-drafts.md) | **食事の下書き**（N-06）。EXIF は縮める前に読む、`Task.value` は見捨てられない、`.task(id:)` で取り直す、`T??` |
 | [offline.md](offline.md) | `PendingQueue`。電波が切れても記録が消えない仕組み（要件 T-07）、画面の状態がそのまま送信の中身になる罠 |
 | [build-config.md](build-config.md) | xcconfig → `Info.plist` → `AppConfig`。署名と bundle ID |

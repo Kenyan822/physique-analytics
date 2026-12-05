@@ -50,16 +50,16 @@ final class LogModel {
     private(set) var loadingLast: Set<UUID> = []
     private(set) var pendingMessage = ""
 
-    /// 入力欄を開いている種目（#337）。**複数を同時に開く。**
+    /// 入力欄を開いている行（#337）。**複数を同時に開く。**
     ///
     /// 1つ開くと他が閉じる作りだったので、種目を行き来するたびに開き直して
     /// いた。ジムではスーパーセットや種目間の確認で行ったり来たりする。
     ///
-    /// **「開いている種目」と「いま打っている種目」は別物。** 打っている方は
-    /// 行自身が `exerciseId` で持つ
-    var openExerciseIds: Set<UUID> = [] {
+    /// **種目ではなく行（塊）の id で持つ**（#406）。同じ種目が2行あれば別々に開き閉じする。
+    /// 「開いている行」と「今打っている行」は別物。打っている方はセットの行自身が `rowId` で持つ
+    var openRowIds: Set<UUID> = [] {
         didSet {
-            guard openExerciseIds != oldValue else { return }
+            guard openRowIds != oldValue else { return }
             rebuildDrafts()
         }
     }
@@ -75,9 +75,14 @@ final class LogModel {
         let id: UUID
         /// どの種目の行か。**複数の種目を同時に開く**ので行自身が持つ（#337）
         let exerciseId: UUID
+        /// どの行（塊）のセットか（#406）。同じ種目が2行あるので種目では決まらない
+        let rowId: UUID
         /// 自重でやったか（#335）。**種目ではなく行が持つ。**
         /// 同じ懸垂でも、加重の日とそうでない日がある
         var bodyweight = false
+        /// 自重の補助（アシストマシン）か（#405）。**欄には正の数を打つ。**
+        /// 送るときに負にする。自重でない行では常に false
+        var assist = false
         /// サーバ上の番号。**順序と同一性のための内部の値。**
         /// 途中を消すと飛ぶので、そのまま画面に出さない
         var setNo: Int
@@ -92,6 +97,13 @@ final class LogModel {
         var weightKg: Double? { Double(weightText.trimmingCharacters(in: .whitespaces)) }
         var reps: Int? { Int(repsText.trimmingCharacters(in: .whitespaces)) }
         var rir: Int? { Int(rirText.trimmingCharacters(in: .whitespaces)) }
+
+        /// サーバに送る weightKg。**補助なら負**（体重に足す差分なので、補助 20kg = -20）
+        var signedWeightKg: Double? {
+            guard let w = weightKg else { return nil }
+
+            return bodyweight && assist ? -abs(w) : w
+        }
 
         /// **空欄のまま保存しない。** 0kg × 0回 が残ると分析が狂う
         var isComplete: Bool { weightKg != nil && reps != nil }
@@ -110,29 +122,26 @@ final class LogModel {
 
     /// 記録済みから行を組み直す。**打ちかけの行は残す**
     ///
-    /// 開いている種目すべてぶんを1本の配列に並べる（#337）。
-    /// **並びは rows に合わせる。** 画面はこれを種目で絞って出す
+    /// 開いている行すべてぶんを1本の配列に並べる（#337）。
+    /// **並びは rows に合わせる。** 画面はこれを行で絞って出す
     func rebuildDrafts() {
-        // 閉じた種目の打ちかけは捨てる。開き直せば記録済みから組み直る
-        let unsaved = drafts.filter { !$0.recorded && openExerciseIds.contains($0.exerciseId) }
-
-        // **開いている集合が正。** 並びだけ rows に合わせる。
-        // rows に無い種目を落とすと、行を組む前に開いた種目の入力が消える
-        let ordered = rows.map(\.exerciseId).filter(openExerciseIds.contains)
-        let rest = openExerciseIds.subtracting(ordered).sorted { $0.uuidString < $1.uuidString }
+        // 閉じた行の打ちかけは捨てる。開き直せば記録済みから組み直る
+        let unsaved = drafts.filter { !$0.recorded && openRowIds.contains($0.rowId) }
 
         var out: [SetDraft] = []
-        for ex in ordered + rest {
-            out += sets(of: ex).map { s in
-                SetDraft(id: s.id, exerciseId: ex, bodyweight: s.bodyweight, setNo: s.setNo,
-                         weightText: numberText(s.weightKg), repsText: String(s.reps),
+        for row in draftRows where openRowIds.contains(row.id) {
+            out += sets(inRow: row.id).map { s in
+                // **補助は正の数で出す**（#405）。負の数を欄に出すと、打ち直すときに符号を落とす
+                SetDraft(id: s.id, exerciseId: row.exerciseId, rowId: row.id, bodyweight: s.bodyweight,
+                         assist: s.bodyweight && s.weightKg < 0, setNo: s.setNo,
+                         weightText: numberText(abs(s.weightKg)), repsText: String(s.reps),
                          rirText: s.rir.map(String.init) ?? "", recorded: true)
             }
-            out += unsaved.filter { $0.exerciseId == ex }
+            out += unsaved.filter { $0.rowId == row.id }
 
             // **常に打てる行を1つ用意する。** 記録済みだけだと打つ場所が無い（実機で踏んだ）
-            if !out.contains(where: { $0.exerciseId == ex && !$0.recorded }) {
-                out.append(newRow(for: ex, after: out.filter { $0.exerciseId == ex }))
+            if !out.contains(where: { $0.rowId == row.id && !$0.recorded }) {
+                out.append(newRow(for: row, in: out))
             }
         }
 
@@ -140,9 +149,23 @@ final class LogModel {
         renumber()
     }
 
-    /// その種目の行だけ。**画面はこれで出す**
-    func drafts(of exerciseId: UUID) -> [SetDraft] {
-        drafts.filter { $0.exerciseId == exerciseId }
+    /// 入力欄を組む対象の行。**rows に、開いているが rows に無い種目を仮の行として足す。**
+    ///
+    /// rows に無い種目を落とすと、行を組む前に開いた種目の入力が消える（#337）。
+    /// 仮の行の id は種目 id（rows の仮の行と同じ扱い）
+    private var draftRows: [Row] {
+        let ids = Set(rows.map(\.id))
+        let extra = openRowIds.subtracting(ids)
+            .compactMap { id in exercises.first { $0.id == id } }
+            .sorted { $0.id.uuidString < $1.id.uuidString }
+            .map { Row(id: $0.id, exerciseId: $0.id, name: $0.name, muscleGroup: $0.muscleGroup) }
+
+        return rows + extra
+    }
+
+    /// その行（塊）のセットだけ。**画面はこれで出す**
+    func drafts(of rowId: UUID) -> [SetDraft] {
+        drafts.filter { $0.rowId == rowId }
     }
 
     /// 表示番号を 1 から振り直す（#262）。
@@ -150,33 +173,47 @@ final class LogModel {
     /// サーバ側で `set_no` を詰め直すと、消すたびに後続セット全部を PATCH する
     /// ことになる。見た目の問題に書き込みを増やす価値はない
     private func renumber() {
-        // **種目ごとに 1 から振る**（#337）。通し番号にすると、2つ目の種目が
-        // 4セット目から始まっているように見える
+        // **行ごとに 1 から振る**（#337 / #406）。通し番号にすると、2つ目の種目が
+        // 4セット目から始まっているように見える。同じ種目の2行目も 1 から
         var seen: [UUID: Int] = [:]
         for i in drafts.indices {
-            let n = (seen[drafts[i].exerciseId] ?? 0) + 1
-            seen[drafts[i].exerciseId] = n
+            let n = (seen[drafts[i].rowId] ?? 0) + 1
+            seen[drafts[i].rowId] = n
             drafts[i].displayNo = n
         }
     }
 
     /// セットを1行足す。**直前の値を引き継ぐ。** 大半は「前と同じか少し増やす」
-    func addSetRow(for exerciseId: UUID) {
-        drafts.append(newRow(for: exerciseId, after: drafts(of: exerciseId)))
+    func addSetRow(for rowId: UUID) {
+        guard let row = draftRows.first(where: { $0.id == rowId }) else { return }
+        drafts.append(newRow(for: row, in: drafts))
         renumber()
     }
 
-    /// 打てる空行を1つ作る。**同じ種目の直前の値を引き継ぐ**
-    private func newRow(for exerciseId: UUID, after mine: [SetDraft]) -> SetDraft {
-        let prev = mine.last
+    /// 打てる空行を1つ作る。**同じ行の直前の値を引き継ぐ**
+    ///
+    /// 行にまだ何も無ければ（同じ種目の2つ目の行など）、前回のその塊の値を入れる（T-02）
+    private func newRow(for row: Row, in current: [SetDraft]) -> SetDraft {
+        var d: SetDraft
+        if let prev = current.last(where: { $0.rowId == row.id }) {
+            d = SetDraft(
+                id: UUID(), exerciseId: row.exerciseId, rowId: row.id,
+                // **直前の行を引き継ぐ。** 自重の種目は全セット自重になる
+                bodyweight: prev.bodyweight, assist: prev.assist, setNo: 0,
+                weightText: prev.weightText, repsText: prev.repsText,
+                rirText: prev.rirText, recorded: false)
+        } else {
+            d = SetDraft(id: UUID(), exerciseId: row.exerciseId, rowId: row.id, setNo: 0,
+                         weightText: "", repsText: "", rirText: "", recorded: false)
+            if let top = lastTop(for: row) { prefill(&d, from: top) }
+        }
+        // **set_no はその日・その種目の中で一意**（#406）。行ごとに 1 から振ると、
+        // 同じ種目の2行目で衝突する。記録済みと打ちかけの両方の最大 + 1
+        let used = current.filter { $0.exerciseId == row.exerciseId }.map(\.setNo)
+            + logged.filter { $0.exerciseId == row.exerciseId }.map(\.setNo)
+        d.setNo = (used.max() ?? 0) + 1
 
-        return SetDraft(
-            id: UUID(), exerciseId: exerciseId,
-            // **直前の行を引き継ぐ。** 自重の種目は全セット自重になる
-            bodyweight: prev?.bodyweight ?? false,
-            setNo: (mine.map(\.setNo).max() ?? 0) + 1,
-            weightText: prev?.weightText ?? "", repsText: prev?.repsText ?? "",
-            rirText: prev?.rirText ?? "", recorded: false)
+        return d
     }
 
     /// 自重かどうかを切り替える（#335）。
@@ -186,11 +223,28 @@ final class LogModel {
     func setBodyweight(_ on: Bool, for id: UUID) {
         guard let i = drafts.firstIndex(where: { $0.id == id }) else { return }
         drafts[i].bodyweight = on
+        // **自重でない負の重さは無い**（サーバも 422 で弾く）
+        if !on { drafts[i].assist = false }
 
-        guard drafts[i].recorded,
-              let w = drafts[i].weightKg, let r = drafts[i].reps else { return }
+        saveToggled(at: i)
+    }
 
-        Task { await updateSet(id: id, weightKg: w, reps: r, rir: drafts[i].rir, bodyweight: on) }
+    /// 加重か補助かを切り替える（#405）。**欄の数字は正のまま**、送るときに符号を付ける。
+    ///
+    /// 記録済みの行も切り替えられる（自重の切り替えと同じ理由）
+    func setAssist(_ on: Bool, for id: UUID) {
+        guard let i = drafts.firstIndex(where: { $0.id == id }), drafts[i].bodyweight else { return }
+        drafts[i].assist = on
+
+        saveToggled(at: i)
+    }
+
+    /// 切り替えを記録済みの行に反映する。未記録なら確定するときに送られる
+    private func saveToggled(at i: Int) {
+        let d = drafts[i]
+        guard d.recorded, let w = d.signedWeightKg, let r = d.reps else { return }
+
+        Task { await updateSet(id: d.id, weightKg: w, reps: r, rir: d.rir, bodyweight: d.bodyweight) }
     }
 
     /// 行を確定する。**欄から離れたときに呼ぶ。**
@@ -203,11 +257,14 @@ final class LogModel {
         // **行が自分で持つ**（#337）。複数の種目が同時に開いているので、
         // 「いま選んでいる種目」では間違った種目に記録される
         let exerciseId = d.exerciseId
-        guard d.isComplete, let w = d.weightKg, let r = d.reps else { return }
+        guard d.isComplete, let w = d.signedWeightKg, let r = d.reps else { return }
 
         if !d.recorded {
+            // **サーバにある行だけ塊を送る**（#406）。まだ無い行の id を送ると 422 になる。
+            // 送らなければサーバがその種目の最後の塊に入れる
             let item = PendingSet(
-                id: d.id, date: date, exerciseId: exerciseId, setNo: d.setNo,
+                id: d.id, date: date, exerciseId: exerciseId,
+                sessionExerciseId: savedRowIds.contains(d.rowId) ? d.rowId : nil, setNo: d.setNo,
                 weightKg: w, bodyweight: d.bodyweight, reps: r, rir: d.rir,
                 queuedAt: Date())
 
@@ -267,30 +324,40 @@ final class LogModel {
 
         let body = sets
             .sorted { $0.setNo < $1.setNo }
-            .map { "\(numberText($0.weightKg))×\($0.reps)" }
+            .map { "\(Self.weightLabel($0.weightKg, bodyweight: $0.bodyweight))×\($0.reps)" }
             .joined(separator: " / ")
 
         return "\(JST.displayString(from: date))  \(body)"
     }
 
-    /// 種目を開く／閉じる。**同じ行を押したら閉じる**（#232）。
+    /// 重さの見出し。自重は「自重」「自重+10」「補助20」（#405）。
     ///
-    /// **他の種目は閉じない**（#337）。開いたものは閉じるまで開いたまま
-    func toggleExercise(_ id: UUID) {
-        touchedExerciseIds.insert(id)
-        if openExerciseIds.contains(id) {
-            openExerciseIds.remove(id)
+    /// **補助を「-20」と出さない。** 負の重さは直感に合わず、加重と見間違える
+    static func weightLabel(_ kg: Double, bodyweight: Bool) -> String {
+        guard bodyweight else { return numberText(kg) }
+        if kg < 0 { return "補助\(numberText(-kg))" }
+
+        return kg == 0 ? "自重" : "自重+\(numberText(kg))"
+    }
+
+    /// 行を開く／閉じる。**同じ行を押したら閉じる**（#232）。
+    ///
+    /// **他の行は閉じない**（#337）。開いたものは閉じるまで開いたまま
+    func toggleRow(_ id: UUID) {
+        touchedRowIds.insert(id)
+        if openRowIds.contains(id) {
+            openRowIds.remove(id)
         } else {
-            openExerciseIds.insert(id)
+            openRowIds.insert(id)
         }
     }
 
     // MARK: - その日の種目リスト（#242 / #247）
 
-    /// 画面に並べる1行。ルーティン由来でも手で足したものでも同じ形にする
+    /// 画面に並べる1行。**1行 = 1つの塊**（#406）。同じ種目が2行並びうる
     struct Row: Identifiable, Hashable {
-        var id: UUID { exerciseId }
-
+        /// 塊の id。サーバにまだ無い行（リストが空の日の記録から組んだ行）は種目 id を仮に使う
+        let id: UUID
         let exerciseId: UUID
         let name: String
         let muscleGroup: MuscleGroup
@@ -299,7 +366,9 @@ final class LogModel {
     }
 
     /// サーバに保存されたその日の並び。**空ならまだ触っていない**
-    private(set) var savedOrder: [UUID] = []
+    private(set) var savedRows: [SessionExercise] = []
+    /// サーバにある行（塊）。セットを送るときに塊を付けてよいか
+    private var savedRowIds: Set<UUID> { Set(savedRows.map(\.id)) }
     /// 画面に並べる行。保存された並びがあればそちら、無ければルーティン
     private(set) var rows: [Row] = []
     private(set) var savingRows = false
@@ -311,15 +380,11 @@ final class LogModel {
     }
 
     private func rebuildRows() {
-        let fromRoutine = (currentDay?.items ?? []).map {
-            Row(exerciseId: $0.exerciseId, name: $0.exerciseName,
-                muscleGroup: MuscleGroup(rawValue: $0.muscleGroup) ?? .chest,
-                target: $0.targetLabel)
-        }
+        let fromRoutine = (currentDay?.items ?? []).map { (exerciseId: $0.exerciseId, target: $0.targetLabel) }
         // **ルーティンを並べない**（#336）。実際にはやらない種目も並ぶので、
         // その日やったものが埋もれる。空から始めて、やった種目だけ足す。
         // ルーティンは「種目を足す」の一番上にまとまる
-        guard !savedOrder.isEmpty else {
+        guard !savedRows.isEmpty else {
             // **記録のある種目だけは並べる。** これは想定ではなく事実。
             //
             // 落とすと、種目を足したときに「その1件だけ」を送ることになり、
@@ -330,12 +395,13 @@ final class LogModel {
             return
         }
 
-        let byId = Dictionary(uniqueKeysWithValues: fromRoutine.map { ($0.exerciseId, $0) })
-        rows = savedOrder.compactMap { id in
-            if let r = byId[id] { return r }
-            guard let e = exercises.first(where: { $0.id == id }) else { return nil }
+        // 目標はルーティンから引く。**同じ種目が2行あれば両方に出る**
+        let targets = Dictionary(fromRoutine.map { ($0.exerciseId, $0.target) }, uniquingKeysWith: { a, _ in a })
+        rows = savedRows.sorted { $0.itemOrder < $1.itemOrder }.compactMap { se in
+            guard let e = exercises.first(where: { $0.id == se.exerciseId }) else { return nil }
 
-            return Row(exerciseId: e.id, name: e.name, muscleGroup: e.muscleGroup)
+            return Row(id: se.id, exerciseId: e.id, name: e.name, muscleGroup: e.muscleGroup,
+                       target: targets[e.id])
         }
     }
 
@@ -348,7 +414,8 @@ final class LogModel {
         for set in logged.sorted(by: { $0.queuedAt < $1.queuedAt }) {
             guard seen.insert(set.exerciseId).inserted,
                   let e = exercises.first(where: { $0.id == set.exerciseId }) else { continue }
-            out.append(Row(exerciseId: e.id, name: e.name, muscleGroup: e.muscleGroup))
+            // **id は種目 id を仮に使う**（サーバにまだ塊が無い）。保存すると応答の id に置き換わる
+            out.append(Row(id: e.id, exerciseId: e.id, name: e.name, muscleGroup: e.muscleGroup))
         }
 
         return out
@@ -360,11 +427,11 @@ final class LogModel {
     /// **すでに開き閉じした種目には触らない** —— 閉じたものを読み直しで
     /// 開き直すと、閉じた意味が無くなる
     private func openNewRows() {
-        openExerciseIds.formUnion(rows.map(\.exerciseId).filter { !touchedExerciseIds.contains($0) })
+        openRowIds.formUnion(rows.map(\.id).filter { !touchedRowIds.contains($0) })
     }
 
-    /// 手で開き閉じした種目。**既定で開く対象から外す**
-    private var touchedExerciseIds: Set<UUID> = []
+    /// 手で開き閉じした行。**既定で開く対象から外す**
+    private var touchedRowIds: Set<UUID> = []
 
     /// 並べ替える。**先に画面を動かしてから保存する**（ドラッグが固まらないように）
     func moveRows(from source: IndexSet, to destination: Int) async {
@@ -411,6 +478,7 @@ final class LogModel {
         do {
             try await api.deleteExercise(id: id)
             exercises.removeAll { $0.id == id }
+            // **その種目の行は全部外す**（同じ種目が2行ありうる・#406）
             if rows.contains(where: { $0.exerciseId == id }) {
                 let before = rows
                 rows.removeAll { $0.exerciseId == id }
@@ -421,16 +489,22 @@ final class LogModel {
         }
     }
 
-    /// 今日の想定に無い種目を足す。**末尾に入る**
+    /// 種目を足す。**末尾に新しい行として入る**（#406）。
+    ///
+    /// **既にある種目でも新しい行にする。** 最初にベンチ、最後にもう一度軽くベンチ、を
+    /// 別の塊として残す（利用者の判断 2026-12-05）
     func addExercise(_ id: UUID) async {
-        // 足した種目は開く。**他は閉じない**（#337）
-        defer { openExerciseIds.insert(id) }
-        guard !rows.contains(where: { $0.exerciseId == id }) else { return }
         guard let e = exercises.first(where: { $0.id == id }) else { return }
 
+        // **塊の id はここで振る。** オフラインでも行が作れ、サーバはこの id で塊を作る
+        let row = Row(id: UUID(), exerciseId: e.id, name: e.name, muscleGroup: e.muscleGroup)
         let before = rows
-        rows.append(Row(exerciseId: e.id, name: e.name, muscleGroup: e.muscleGroup))
+        rows.append(row)
         await persistRows(revertTo: before)
+        // 足した行は開く。**他は閉じない**（#337）。保存に失敗して消えた行は開かない
+        if let added = rows.last(where: { $0.exerciseId == e.id }), !before.contains(added) {
+            openRowIds.insert(added.id)
+        }
     }
 
     /// `move(fromOffsets:toOffset:)` の中身。**SwiftUI の拡張なので自前で書く**
@@ -447,6 +521,35 @@ final class LogModel {
         return rest
     }
 
+    /// 仮の行の id を、サーバが振った塊の id に置き換える。**開き閉じと打ちかけを持ち越す。**
+    ///
+    /// 送った行と応答は同じ並びなので、位置で対応を取る
+    private func remapRowIds(from sent: [Row]) {
+        let saved = savedRows.sorted { $0.itemOrder < $1.itemOrder }
+        guard saved.count == sent.count else { return }
+
+        var map: [UUID: UUID] = [:]
+        for (old, new) in zip(sent, saved) where old.id != new.id {
+            map[old.id] = new.id
+        }
+        guard !map.isEmpty else { return }
+
+        openRowIds = Set(openRowIds.map { map[$0] ?? $0 })
+        touchedRowIds = Set(touchedRowIds.map { map[$0] ?? $0 })
+        drafts = drafts.map { d in
+            guard let new = map[d.rowId] else { return d }
+
+            var moved = SetDraft(id: d.id, exerciseId: d.exerciseId, rowId: new, setNo: d.setNo,
+                                 weightText: d.weightText, repsText: d.repsText,
+                                 rirText: d.rirText, recorded: d.recorded)
+            moved.bodyweight = d.bodyweight
+            moved.assist = d.assist
+            moved.displayNo = d.displayNo
+
+            return moved
+        }
+    }
+
     /// 並びをサーバに全置換で送る。
     ///
     /// **失敗したら画面も戻す。** 消えたまま残ると、次の全置換で本当に消える
@@ -454,15 +557,30 @@ final class LogModel {
         savingRows = true
         defer { savingRows = false }
 
+        // **サーバにまだ無い仮の行（id = 種目 id）は id を付けずに送る。** 種目 id を塊の
+        // id に使うと、別の日の塊と衝突する。サーバが振った id に応答で置き換える
+        let saved = savedRowIds
+        let provisional = savedRows.isEmpty
+        let items = rows.map {
+            SessionExerciseItemInput(
+                id: provisional && $0.id == $0.exerciseId && !saved.contains($0.id) ? nil : $0.id,
+                exerciseId: $0.exerciseId)
+        }
+
         do {
             let sid = try await ensureSessionID()
-            let saved = try await api.replaceSessionExercises(
-                sessionId: sid, exerciseIds: rows.map(\.exerciseId))
-            savedOrder = saved.isEmpty ? rows.map(\.exerciseId) : saved.map(\.exerciseId)
+            let response = try await api.replaceSessionExercises(sessionId: sid, items: items)
+            let sent = rows
+            savedRows = response.isEmpty
+                ? sent.enumerated().map {
+                    SessionExercise(id: $1.id, exerciseId: $1.exerciseId, exerciseName: $1.name,
+                                    muscleGroup: $1.muscleGroup, itemOrder: $0 + 1)
+                }
+                : response
+            remapRowIds(from: sent)
             rebuildRows()
         } catch {
             rows = before
-            savedOrder = before.map(\.exerciseId)
             report(error)
         }
     }
@@ -521,11 +639,11 @@ final class LogModel {
         // **手でずらした Day も足した種目も持ち越さない。**
         // 別の日の選択が残ると混乱する
         pickedOrder = nil
-        openExerciseIds = []
+        openRowIds = []
         // **日が変われば前回も変わる**。残すと別の日の前回が出る
         lastByExercise = [:]
-        touchedExerciseIds = []
-        savedOrder = []
+        touchedRowIds = []
+        savedRows = []
         rows = []
         knownSessionID = nil
         await load()
@@ -540,12 +658,11 @@ final class LogModel {
             // 1 に戻ると、既に記録した番号と衝突して入力できない
             let sessions = try await api.listSessions(from: date, to: date, limit: 1)
             knownSessionID = sessions.first?.id
-            savedOrder = (sessions.first?.exercises ?? [])
-                .sorted { $0.itemOrder < $1.itemOrder }
-                .map(\.exerciseId)
+            savedRows = (sessions.first?.exercises ?? []).sorted { $0.itemOrder < $1.itemOrder }
             logged = (sessions.first?.sets ?? []).map {
                 PendingSet(
-                    id: $0.id, date: date, exerciseId: $0.exerciseId, setNo: $0.setNo,
+                    id: $0.id, date: date, exerciseId: $0.exerciseId,
+                    sessionExerciseId: $0.sessionExerciseId, setNo: $0.setNo,
                     weightKg: $0.weightKg, bodyweight: $0.bodyweight,
                     reps: $0.reps, rir: $0.rir, queuedAt: Date()
                 )
@@ -585,9 +702,14 @@ final class LogModel {
         (currentDay?.items ?? []).map(\.exerciseId)
     }
 
-    /// その種目を今日やったか。行の印に使う
+    /// その種目を今日やったか。種目を選ぶ一覧の印に使う
     func isDoneToday(_ exerciseId: UUID) -> Bool {
         logged.contains { $0.exerciseId == exerciseId }
+    }
+
+    /// その行（塊）でセットを記録したか。行の印に使う（#406）
+    func isDone(row rowId: UUID) -> Bool {
+        !sets(inRow: rowId).isEmpty
     }
 
     /// 開いている種目の前回の実施をまとめて引く。
@@ -595,7 +717,8 @@ final class LogModel {
     /// **`didSet` から Task を投げない**（#337）。投げっぱなしだと順序が読めず、
     /// テストで「どのリクエストが最後か」が決まらない。画面の `.task` で駆動する
     func loadLastForOpen() async {
-        for id in openExerciseIds {
+        let exerciseIds = Set(draftRows.filter { openRowIds.contains($0.id) }.map(\.exerciseId))
+        for id in exerciseIds {
             await loadLast(for: id)
         }
     }
@@ -614,19 +737,48 @@ final class LogModel {
             // **前回値をそのまま初期値にする（要件 T-02）。**
             // ジムでの入力の大半は「前回と同じか少し増やす」。
             // 打ちかけが1行も無いときだけ（打った値を上書きしない）
-            // **まだ何も打っていない行にだけ入れる。** 打った値を上書きしない
-            if let top = res.sets?.first,
-               let i = drafts.firstIndex(where: {
-                   $0.exerciseId == id && !$0.recorded && $0.weightText.isEmpty
-               }) {
-                let w = (top.weightKg / Self.weightStep).rounded() * Self.weightStep
-                drafts[i].weightText = numberText(w)
-                drafts[i].repsText = String(top.reps)
-                drafts[i].rirText = top.rir.map(String.init) ?? ""
+            // **まだ何も打っていない行にだけ入れる。** 打った値を上書きしない。
+            // 同じ種目が2行あれば、**行ごとに前回のその塊の値**を入れる（#406）
+            for row in draftRows where row.exerciseId == id {
+                guard let top = lastTop(for: row),
+                      let i = drafts.firstIndex(where: {
+                          $0.rowId == row.id && !$0.recorded && $0.weightText.isEmpty
+                      }) else { continue }
+                prefill(&drafts[i], from: top)
             }
         } catch {
             report(error)
         }
+    }
+
+    /// 前回の値のうち、この行の初期値にする1セット（T-02）。
+    ///
+    /// 前回のセットを塊ごとに分け、**今日のその種目の何行目か**で塊を選ぶ（#406）。
+    /// 最初に重く、最後に軽く、を前回と同じ順でやれば、それぞれの値が入る。
+    /// 塊が足りなければ前回の最初のセット
+    private func lastTop(for row: Row) -> WorkoutSet? {
+        guard let sets = lastByExercise[row.exerciseId]?.sets?.sorted(by: { $0.setNo < $1.setNo }),
+              let first = sets.first else { return nil }
+
+        var blocks: [UUID?] = []
+        for s in sets where !blocks.contains(s.sessionExerciseId) {
+            blocks.append(s.sessionExerciseId)
+        }
+        let nth = draftRows.filter { $0.exerciseId == row.exerciseId }.firstIndex { $0.id == row.id } ?? 0
+        guard nth < blocks.count else { return first }
+
+        return sets.first { $0.sessionExerciseId == blocks[nth] } ?? first
+    }
+
+    /// 前回の1セットを行に入れる。**自重・補助も引き継ぐ**（#405）。
+    /// 重さだけ写すと、補助の 20 が加重の 20 として入る
+    private func prefill(_ d: inout SetDraft, from top: WorkoutSet) {
+        let w = (abs(top.weightKg) / Self.weightStep).rounded() * Self.weightStep
+        d.bodyweight = top.bodyweight
+        d.assist = top.bodyweight && top.weightKg < 0
+        d.weightText = numberText(w)
+        d.repsText = String(top.reps)
+        d.rirText = top.rir.map(String.init) ?? ""
     }
 
     // MARK: - 記録
@@ -636,9 +788,26 @@ final class LogModel {
     /// 溜まった記録を送る（要件 T-07）。
     // MARK: - 記録したセットを直す・消す（#247）
 
-    /// その種目のセット。**番号順**
+    /// その種目のセット（全部の行）。**番号順**
     func sets(of exerciseId: UUID) -> [PendingSet] {
         logged.filter { $0.exerciseId == exerciseId }.sorted { $0.setNo < $1.setNo }
+    }
+
+    /// その行（塊）のセット。**番号順**（#406）。
+    ///
+    /// 塊を持たないセット（塊ができる前の記録）と、並んでいない塊のセットは、
+    /// **その種目の最初の行**に出す。サーバも塊の無いセットを最初の塊に埋める
+    func sets(inRow rowId: UUID) -> [PendingSet] {
+        let all = draftRows
+        guard let row = all.first(where: { $0.id == rowId }) else { return [] }
+        let firstRow = all.first { $0.exerciseId == row.exerciseId }?.id
+        let rowIds = Set(all.map(\.id))
+
+        return sets(of: row.exerciseId).filter { s in
+            if let b = s.sessionExerciseId, rowIds.contains(b) { return b == rowId }
+
+            return rowId == firstRow
+        }
     }
 
     /// 打ち間違いを直す。
@@ -652,7 +821,8 @@ final class LogModel {
 
         do {
             _ = try await api.updateSet(id: id, WorkoutSetInput(
-                id: id, exerciseId: logged[i].exerciseId, setNo: logged[i].setNo,
+                id: id, exerciseId: logged[i].exerciseId,
+                sessionExerciseId: logged[i].sessionExerciseId, setNo: logged[i].setNo,
                 weightKg: weightKg, bodyweight: bw, reps: reps, rir: rir))
             logged[i].bodyweight = bw
             logged[i].weightKg = weightKg
@@ -682,7 +852,8 @@ final class LogModel {
                 _ = try await api.createSet(
                     sessionId: sid,
                     WorkoutSetInput(
-                        id: item.id, exerciseId: item.exerciseId, setNo: item.setNo,
+                        id: item.id, exerciseId: item.exerciseId,
+                        sessionExerciseId: item.sessionExerciseId, setNo: item.setNo,
                         weightKg: item.weightKg, bodyweight: item.bodyweight,
                         reps: item.reps, rir: item.rir
                     )
@@ -758,7 +929,7 @@ final class LogModel {
 
     func describeLastSets(of exerciseId: UUID) -> String {
         (lastByExercise[exerciseId]?.sets ?? [])
-            .map { "\(format($0.weightKg))×\($0.reps)" + ($0.rir.map { "@\($0)" } ?? "") }
+            .map { "\(Self.weightLabel($0.weightKg, bodyweight: $0.bodyweight))×\($0.reps)" + ($0.rir.map { "@\($0)" } ?? "") }
             .joined(separator: "  ")
     }
 

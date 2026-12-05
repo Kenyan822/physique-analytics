@@ -10,6 +10,9 @@ struct PendingSet: Codable, Identifiable, Equatable, Sendable {
     /// JST の日付（ADR-0013）
     let date: String
     let exerciseId: UUID
+    /// どの塊（その日の種目の行）に入れるか（#406）。**nil ならサーバがその種目の
+    /// 最後の塊に入れる。** 古い端末のキューには無い
+    var sessionExerciseId: UUID?
     let setNo: Int
     /// 送信後に直せる（#247）。キューに積んだままのものは直さない
     var weightKg: Double
@@ -27,6 +30,7 @@ struct PendingSet: Codable, Identifiable, Equatable, Sendable {
         id = try c.decode(UUID.self, forKey: .id)
         date = try c.decode(String.self, forKey: .date)
         exerciseId = try c.decode(UUID.self, forKey: .exerciseId)
+        sessionExerciseId = try c.decodeIfPresent(UUID.self, forKey: .sessionExerciseId)
         setNo = try c.decode(Int.self, forKey: .setNo)
         weightKg = try c.decode(Double.self, forKey: .weightKg)
         bodyweight = try c.decodeIfPresent(Bool.self, forKey: .bodyweight) ?? false
@@ -35,11 +39,12 @@ struct PendingSet: Codable, Identifiable, Equatable, Sendable {
         queuedAt = try c.decode(Date.self, forKey: .queuedAt)
     }
 
-    init(id: UUID, date: String, exerciseId: UUID, setNo: Int, weightKg: Double,
+    init(id: UUID, date: String, exerciseId: UUID, sessionExerciseId: UUID? = nil, setNo: Int, weightKg: Double,
          bodyweight: Bool = false, reps: Int, rir: Int? = nil, queuedAt: Date) {
         self.id = id
         self.date = date
         self.exerciseId = exerciseId
+        self.sessionExerciseId = sessionExerciseId
         self.setNo = setNo
         self.weightKg = weightKg
         self.bodyweight = bodyweight

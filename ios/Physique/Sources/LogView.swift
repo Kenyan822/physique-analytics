@@ -64,7 +64,7 @@ struct LogView: View {
             .task { await model.load() }
             // **開いている種目の前回値を引く。** モデルの didSet から
             // Task を投げると順序が読めない（#337）
-            .task(id: model.openExerciseIds) { await model.loadLastForOpen() }
+            .task(id: model.openRowIds) { await model.loadLastForOpen() }
             // **カテゴリ別に全種目。** 今日の想定に無いものをその日だけ足す（#232）
             .sheet(isPresented: $addingExercise) { addExerciseSheet }
             .sheet(isPresented: $changingDay) { changeDaySheet }
@@ -340,7 +340,7 @@ struct LogView: View {
         Section {
             ForEach(model.rows) { row in
                 Button {
-                    model.toggleExercise(row.exerciseId)
+                    model.toggleRow(row.id)
                 } label: {
                     exerciseRow(row)
                 }
@@ -349,9 +349,9 @@ struct LogView: View {
 
                 // **その行の下に開く。** 画面の一番下に入力欄があると、
                 // どの種目を打っているのか分からなくなる（#232）
-                if model.openExerciseIds.contains(row.exerciseId) {
+                if model.openRowIds.contains(row.id) {
                     lastLine(for: row.exerciseId)
-                    setRows(for: row.exerciseId)
+                    setRows(for: row.id)
                 }
             }
             .onMove { from, to in Task { await model.moveRows(from: from, to: to) } }
@@ -390,7 +390,7 @@ struct LogView: View {
             VStack(alignment: .leading, spacing: 2) {
                 HStack(spacing: 6) {
                     Text(row.name)
-                    if model.isDoneToday(row.exerciseId) {
+                    if model.isDone(row: row.id) {
                         Image(systemName: "checkmark.circle.fill")
                             .font(.caption).foregroundStyle(.green)
                     }
@@ -401,7 +401,7 @@ struct LogView: View {
 
             Spacer()
 
-            if model.openExerciseIds.contains(row.exerciseId) {
+            if model.openRowIds.contains(row.id) {
                 Image(systemName: "chevron.down")
                     .font(.caption).foregroundStyle(.tertiary)
             }
@@ -414,19 +414,36 @@ struct LogView: View {
     /// **記録済みも入力中も同じ行。** 確定ボタンを置かず、欄から離れた時点で
     /// 保存する。ジムで「記録を押し忘れて1セット消えた」が起きないようにする。
     @ViewBuilder
-    private func setRows(for exerciseId: UUID) -> some View {
-        // **自分の種目の行だけ**（#337）。複数の種目が同時に開いている
-        ForEach(model.drafts(of: exerciseId)) { d in
+    private func setRows(for rowId: UUID) -> some View {
+        // **自分の行（塊）のセットだけ**（#337 / #406）。複数の行が同時に開いていて、
+        // 同じ種目が2行あることもある
+        ForEach(model.drafts(of: rowId)) { d in
             HStack(spacing: 4) {
                 Text("\(d.displayNo)")
                     .font(.caption).foregroundStyle(.secondary)
                     .frame(width: 16, alignment: .trailing)
 
                 box(d, .weight, width: 68, pad: .decimalPad)
-                // **自重のときは「+kg」。** 入れた数字は体重に足す加重分（#335）
-                Text(d.bodyweight ? "+kg" : "kg")
-                    .font(.footnote).foregroundStyle(.secondary)
-                    .frame(width: 26, alignment: .leading)
+                // **自重のときは「加重 / 補助」を押して切り替える**（#335 / #405）。
+                // どちらも正の数で打ち、補助なら負にして送る
+                if d.bodyweight {
+                    Button {
+                        commitFocused()
+                        model.setAssist(!d.assist, for: d.id)
+                    } label: {
+                        Text(d.assist ? "補助" : "加重")
+                            .font(.caption2)
+                            .foregroundStyle(d.assist ? Color.orange : Color.accentColor)
+                            .frame(width: 30, height: Self.boxHeight)
+                            .contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityIdentifier("assistToggle")
+                } else {
+                    Text("kg")
+                        .font(.footnote).foregroundStyle(.secondary)
+                        .frame(width: 26, alignment: .leading)
+                }
                 Text("×").font(.footnote).foregroundStyle(.tertiary).padding(.horizontal, 2)
                 box(d, .reps, width: 56, pad: .numberPad)
                 Text("回").font(.footnote).foregroundStyle(.secondary)
@@ -467,7 +484,7 @@ struct LogView: View {
 
         Button {
             commitFocused()
-            model.addSetRow(for: exerciseId)
+            model.addSetRow(for: rowId)
         } label: {
             Label("セットを足す", systemImage: "plus")
                 .font(.callout)

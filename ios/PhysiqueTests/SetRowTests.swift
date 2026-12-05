@@ -104,7 +104,9 @@ struct SessionExerciseListTests {
         #expect(req.httpMethod == "PUT")
         #expect(req.url?.path == "/v1/workout-sessions/\(sessionId.uuidString.lowercased())/exercises")
         let body = try! JSONSerialization.jsonObject(with: req.httpBody!) as! [String: Any]
-        #expect(body["exerciseIds"] as? [String]
+        // **塊（行）で送る**（#406）
+        let items = try! #require(body["items"] as? [[String: Any]])
+        #expect(items.map { $0["exerciseId"] as? String }
                 == [dips.uuidString.lowercased(), bench.uuidString.lowercased()])
     }
 
@@ -120,8 +122,9 @@ struct SessionExerciseListTests {
         #expect(m.rows.map(\.exerciseId) == [bench, dips, lat])
     }
 
-    @Test("既にある種目は二重に足さない")
-    func noDuplicate() async {
+    /// #406 で変えた。**既にある種目でも別の行（塊）として足す**
+    @Test("既にある種目を足すと別の行になる")
+    func addsDuplicateAsNewRow() async {
         let (m, t) = await model(emptySession)
         t.responses = Array(repeating: (Data(#"{"items":[]}"#.utf8), 200), count: 3)
         await m.addExercise(bench)
@@ -129,7 +132,7 @@ struct SessionExerciseListTests {
 
         await m.addExercise(bench)
 
-        #expect(m.rows.map(\.exerciseId) == [bench, dips])
+        #expect(m.rows.map(\.exerciseId) == [bench, dips, bench])
     }
 
     @Test("種目を消せる")
@@ -208,7 +211,7 @@ struct EditSetTests {
     @Test("**セット番号は件数ではなく最大値 + 1**")
     func setNoFromMax() async {
         let (m, t) = await model(sessionWithSets)
-        m.openExerciseIds = [bench]
+        m.openRowIds = [bench]
         t.responses = [(Data("{}".utf8), 204)]
 
         // 1セット目を消しても、次は 3（2 の次）。件数で決めると 2 と衝突する
@@ -280,7 +283,7 @@ struct CompactInputTests {
     @Test("RIR も文字列で持つ（空にできる）")
     func rirIsText() async {
         let (m, _) = await model(emptySession)
-        m.openExerciseIds = [bench]
+        m.openRowIds = [bench]
         m.addSetRow(for: bench)
         let id = m.drafts.last!.id
 
@@ -295,7 +298,7 @@ struct CompactInputTests {
     @Test("読めない RIR は未入力あつかい")
     func badRir() async {
         let (m, _) = await model(emptySession)
-        m.openExerciseIds = [bench]
+        m.openRowIds = [bench]
         m.addSetRow(for: bench)
         let id = m.drafts.last!.id
 
@@ -307,7 +310,7 @@ struct CompactInputTests {
     @Test("**重量かレップが空なら保存しない**")
     func incompleteRow() async {
         let (m, _) = await model(emptySession)
-        m.openExerciseIds = [bench]
+        m.openRowIds = [bench]
         m.addSetRow(for: bench)
         let id = m.drafts.last!.id
 
@@ -351,7 +354,7 @@ struct DraftRowTests {
     @Test("記録済みが行として出る")
     func drafts() async {
         let (m, _) = await model(sessionWithSets)
-        m.openExerciseIds = [bench]
+        m.openRowIds = [bench]
 
         // 記録済み2行 + **常に打てる空行が1つ**
         #expect(m.drafts.map(\.setNo) == [1, 2, 3])
@@ -363,7 +366,7 @@ struct DraftRowTests {
     @Test("**＋で1行増える。直前の値を引き継ぐ**")
     func addsRow() async {
         let (m, _) = await model(sessionWithSets)
-        m.openExerciseIds = [bench]
+        m.openRowIds = [bench]
 
         m.addSetRow(for: bench)
 
@@ -377,7 +380,7 @@ struct DraftRowTests {
     @Test("打った値を確定すると記録される")
     func commitsNew() async {
         let (m, t) = await model(sessionWithSets)
-        m.openExerciseIds = [bench]
+        m.openRowIds = [bench]
         m.addSetRow(for: bench)
         let id = m.drafts.last!.id
         m.setWeight("85", for: id)
@@ -395,7 +398,7 @@ struct DraftRowTests {
     @Test("**空欄のままでは記録しない**")
     func skipsEmpty() async {
         let (m, t) = await model(sessionWithSets)
-        m.openExerciseIds = [bench]
+        m.openRowIds = [bench]
         m.addSetRow(for: bench)
         let id = m.drafts.last!.id
         m.setWeight("", for: id)
@@ -410,7 +413,7 @@ struct DraftRowTests {
     @Test("記録済みを直すと PATCH")
     func commitsExisting() async {
         let (m, t) = await model(sessionWithSets)
-        m.openExerciseIds = [bench]
+        m.openRowIds = [bench]
         m.setWeight("85", for: set1)
         let patched = #"{"id":"77777777-0000-0000-0000-000000000001","sessionId":"55555555-5555-5555-5555-555555555555","exerciseId":"22222222-2222-2222-2222-222222222222","setNo":1,"weightKg":85,"reps":8,"rir":2}"#
         t.responses = [(Data(patched.utf8), 200)]
@@ -424,7 +427,7 @@ struct DraftRowTests {
     @Test("変えていなければ送らない")
     func skipsUnchanged() async {
         let (m, t) = await model(sessionWithSets)
-        m.openExerciseIds = [bench]
+        m.openRowIds = [bench]
         let n = t.requests.count
 
         await m.commitDraft(set1)
@@ -435,7 +438,7 @@ struct DraftRowTests {
     @Test("**まだ記録していない行は、消してもサーバを叩かない**")
     func deletesUnrecorded() async {
         let (m, t) = await model(sessionWithSets)
-        m.openExerciseIds = [bench]
+        m.openRowIds = [bench]
         m.addSetRow(for: bench)
         let id = m.drafts.last!.id
         let n = t.requests.count
@@ -450,7 +453,7 @@ struct DraftRowTests {
     @Test("記録済みを消すと DELETE")
     func deletesRecorded() async {
         let (m, t) = await model(sessionWithSets)
-        m.openExerciseIds = [bench]
+        m.openRowIds = [bench]
         t.responses = [(Data("{}".utf8), 204)]
 
         await m.deleteDraft(set1)
@@ -462,10 +465,10 @@ struct DraftRowTests {
     @Test("種目を変えると行も入れ替わる")
     func switchesExercise() async {
         let (m, _) = await model(sessionWithSets)
-        m.openExerciseIds = [bench]
+        m.openRowIds = [bench]
         #expect(m.drafts.count == 3)
 
-        m.openExerciseIds = [dips]
+        m.openRowIds = [dips]
 
         // 記録は無いが、**打てる空行は1つある**
         #expect(m.drafts.filter(\.recorded).isEmpty)
@@ -517,7 +520,7 @@ struct SetNumberingTests {
     @Test("**消しても 1 から連番**")
     func renumbers() async {
         let (m, t) = await model(sessionWithSets)
-        m.openExerciseIds = [bench]
+        m.openRowIds = [bench]
         #expect(m.drafts.map(\.displayNo) == [1, 2, 3])
         t.responses = [(Data("{}".utf8), 204)]
 
@@ -531,7 +534,7 @@ struct SetNumberingTests {
     @Test("足した行も連番の続きになる")
     func addKeepsSequence() async {
         let (m, t) = await model(sessionWithSets)
-        m.openExerciseIds = [bench]
+        m.openRowIds = [bench]
         t.responses = [(Data("{}".utf8), 204)]
         await m.deleteDraft(set1)
 
