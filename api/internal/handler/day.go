@@ -55,7 +55,6 @@ func (s *Server) GetDay(ctx context.Context, req openapi.GetDayRequestObject) (o
 	if w := rec.Workout; w != nil {
 		out.Workout = &openapi.DayWorkout{
 			TemplateName: w.TemplateName,
-			DayOrder:     w.DayOrder,
 			Exercises:    make([]openapi.DayWorkoutExercise, 0, len(w.Exercises)),
 		}
 		for _, e := range w.Exercises {

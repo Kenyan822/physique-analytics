@@ -82,7 +82,6 @@ func run() error {
 	).
 		WithManualTargets(repository.NewManualTargets(pool.DB())).
 		WithFoodItems(repository.NewFoodItem(pool.DB())).
-		WithRoutines(repository.NewRoutine(pool.DB())).
 		WithStreaks(repository.NewStreak(pool.DB())).
 		WithDays(repository.NewDay(pool.DB())).
 		// 推定のジョブは任意。未設定なら下書きは推定待ちのまま残る

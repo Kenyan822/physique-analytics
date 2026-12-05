@@ -46,27 +46,12 @@ func TestDay_Records_食事と筋トレと体組成を1回で返す(t *testing.T
 	insertDayMeal(t, tx, date, 500, 40.5, 10, 60)
 	insertDayMeal(t, tx, dayPrefix+"03", 999, 99, 99, 99)
 
-	// ルーティンの2日目のテンプレートで、2種目を3セット + 1セット
-	for _, q := range []string{
-		`update routines set is_active = false where is_active`,
-	} {
-		if _, err := tx.Exec(ctx, q); err != nil {
-			t.Fatalf("%s: %v", q, err)
-		}
-	}
+	// テンプレートを使ったセッションで、2種目を3セット + 1セット
 	suffix := uuid.NewString()
-	var routine, tpl uuid.UUID
-	if err := tx.QueryRow(ctx, `insert into routines (name, is_active) values ($1, true) returning id`,
-		"日詳細-"+suffix).Scan(&routine); err != nil {
-		t.Fatalf("routines: %v", err)
-	}
+	var tpl uuid.UUID
 	if err := tx.QueryRow(ctx, `insert into templates (name) values ($1) returning id`,
 		"胸-"+suffix).Scan(&tpl); err != nil {
 		t.Fatalf("templates: %v", err)
-	}
-	if _, err := tx.Exec(ctx, `insert into routine_days (routine_id, day_order, template_id) values ($1, 2, $2)`,
-		routine, tpl); err != nil {
-		t.Fatalf("routine_days: %v", err)
 	}
 
 	press := testdb.InsertExercise(t, tx, "日詳細プレス-"+suffix, openapi.Chest)
@@ -102,9 +87,6 @@ func TestDay_Records_食事と筋トレと体組成を1回で返す(t *testing.T
 	}
 	if w.TemplateName == nil || *w.TemplateName != "胸-"+suffix {
 		t.Errorf("TemplateName = %v", w.TemplateName)
-	}
-	if w.DayOrder == nil || *w.DayOrder != 2 {
-		t.Errorf("DayOrder = %v, want 2（有効なルーティンの2日目）", w.DayOrder)
 	}
 	if len(w.Exercises) != 2 {
 		t.Fatalf("種目 = %+v, want 2 件", w.Exercises)

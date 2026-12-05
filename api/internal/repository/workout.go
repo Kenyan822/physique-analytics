@@ -594,7 +594,7 @@ func (r *Workout) ReplaceSessionExercises(ctx context.Context, sessionID uuid.UU
 // 塊を持たないセット（塊ができる前に記録したもの）は、その種目の最初の塊に入れる。
 func (r *Workout) ReplaceSessionBlocks(ctx context.Context, sessionID uuid.UUID, items []BlockInput) ([]openapi.SessionExercise, error) {
 	// **`any($1)` に []uuid.UUID を渡さない。** QueryExecModeExec では pgx が
-	// 要素の型を解決できない（routine.go の LastForExercises と同じ）。
+	// 要素の型を解決できない。
 	// 空でも nil にしない。nil は NULL になり、`<> all(NULL)` が全行を落とす
 	ids := make([]string, 0, len(items))
 	exercises := make([]string, 0, len(items))
