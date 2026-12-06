@@ -51,6 +51,7 @@ struct LogView: View {
             }
             .navigationBarTitleDisplayMode(.inline)
             // **食事と同じ形**（#193 と揃える）。中央上部に置き、左右で1日ずつ
+            .settingsButton()
             .toolbar { ToolbarItem(placement: .principal) { dateNav } }
             .dismissesKeyboardOnTap()
             // 食事と同じ（#229）。**行をまたいで ↑↓ で移動できる**
