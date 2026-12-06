@@ -17,33 +17,6 @@ final class LogModel {
 
     private(set) var exercises: [Exercise] = []
 
-    // MARK: - 今日やる想定（要件 T-01 / #232）
-
-    /// **nil ならルーティン未登録。** そのときも記録はできる
-    private(set) var routine: TodayRoutine?
-    /// 手でずらした Day の `dayOrder`。nil ならサーバの判断に従う
-    private(set) var pickedOrder: Int?
-
-    /// 画面に出す Day。手でずらしていればそちらを優先する
-    var currentDay: RoutineDay? {
-        guard let t = routine else { return nil }
-        guard let order = pickedOrder else { return t.today }
-
-        return t.days?.first { $0.dayOrder == order }
-    }
-
-    /// 手でずらすときの選択肢
-    var allDays: [RoutineDay] { routine?.days ?? [] }
-
-    /// 「1 / 6日目 胸」。ルーティンが無ければ nil
-    var dayLabel: String? {
-        guard let d = currentDay else { return nil }
-        let total = routine?.totalDays ?? 0
-        guard total > 0 else { return d.templateName }
-
-        return "\(d.dayOrder) / \(total)日目  \(d.templateName)"
-    }
-
     private(set) var logged: [PendingSet] = []
     /// 前回の実施。**種目ごとに持つ**（#337。複数開くので1つでは足りない）
     private(set) var lastByExercise: [UUID: LastPerformance] = [:]
@@ -361,29 +334,24 @@ final class LogModel {
         let exerciseId: UUID
         let name: String
         let muscleGroup: MuscleGroup
-        /// ルーティンの目標。手で足した種目には無い
-        var target: String?
     }
 
     /// サーバに保存されたその日の並び。**空ならまだ触っていない**
     private(set) var savedRows: [SessionExercise] = []
     /// サーバにある行（塊）。セットを送るときに塊を付けてよいか
     private var savedRowIds: Set<UUID> { Set(savedRows.map(\.id)) }
-    /// 画面に並べる行。保存された並びがあればそちら、無ければルーティン
+    /// 画面に並べる行。保存された並びがあればそちら、無ければ記録した種目
     private(set) var rows: [Row] = []
     private(set) var savingRows = false
 
-    /// 行を組み直す。**保存された並びが正、無ければルーティン**（#242）
+    /// 行を組み直す。**保存された並びが正、無ければ記録した種目**（#242）
     private func rebuildRowsAndOpen() {
         rebuildRows()
         openNewRows()
     }
 
     private func rebuildRows() {
-        let fromRoutine = (currentDay?.items ?? []).map { (exerciseId: $0.exerciseId, target: $0.targetLabel) }
-        // **ルーティンを並べない**（#336）。実際にはやらない種目も並ぶので、
-        // その日やったものが埋もれる。空から始めて、やった種目だけ足す。
-        // ルーティンは「種目を足す」の一番上にまとまる
+        // **空から始めて、やった種目だけ足す**（#336）
         guard !savedRows.isEmpty else {
             // **記録のある種目だけは並べる。** これは想定ではなく事実。
             //
@@ -395,13 +363,10 @@ final class LogModel {
             return
         }
 
-        // 目標はルーティンから引く。**同じ種目が2行あれば両方に出る**
-        let targets = Dictionary(fromRoutine.map { ($0.exerciseId, $0.target) }, uniquingKeysWith: { a, _ in a })
         rows = savedRows.sorted { $0.itemOrder < $1.itemOrder }.compactMap { se in
             guard let e = exercises.first(where: { $0.id == se.exerciseId }) else { return nil }
 
-            return Row(id: se.id, exerciseId: e.id, name: e.name, muscleGroup: e.muscleGroup,
-                       target: targets[e.id])
+            return Row(id: se.id, exerciseId: e.id, name: e.name, muscleGroup: e.muscleGroup)
         }
     }
 
@@ -636,9 +601,7 @@ final class LogModel {
     private func move(to newDate: String) async {
         guard newDate != date else { return }
         date = newDate
-        // **手でずらした Day も足した種目も持ち越さない。**
-        // 別の日の選択が残ると混乱する
-        pickedOrder = nil
+        // **開いた行を持ち越さない。** 別の日の選択が残ると混乱する
         openRowIds = []
         // **日が変われば前回も変わる**。残すと別の日の前回が出る
         lastByExercise = [:]
@@ -673,33 +636,9 @@ final class LogModel {
             report(error)
         }
 
-        // **失敗しても握る。** 今日の想定が出ないだけで、記録はできる
-        routine = try? await api.todayRoutine(date: date)
-
         rebuildRowsAndOpen()
         rebuildDrafts()
         updatePendingMessage()
-    }
-
-    /// Day を手でずらす（要件 T-01 / #232）。
-    ///
-    /// **サーバの判断を上書きするだけ。** 記録すればその Day が履歴に残り、
-    /// 次回からはそこを起点に巡回する。
-    ///
-    /// nil で自動に戻す。
-    /// nil で自動に戻す。**全 Day を持っているので引き直さない。**
-    func pickDay(_ day: RoutineDay?) {
-        pickedOrder = day?.dayOrder
-        rebuildRowsAndOpen()
-        rebuildDrafts()
-    }
-
-    /// 今日のルーティンに入っている種目（#336）。
-    ///
-    /// **並べはしないが、選ぶときは一番上に出す。** 探す手間を増やさずに
-    /// 「今日やる想定のもの」を先に見せる
-    var routineExerciseIds: [UUID] {
-        (currentDay?.items ?? []).map(\.exerciseId)
     }
 
     /// その種目を今日やったか。種目を選ぶ一覧の印に使う
@@ -883,10 +822,7 @@ final class LogModel {
             return s.id
         }
 
-        // **どの Day をやったかを残す。** 入れないと巡回が進まない（#232）
-        let created = try await api.createSession(
-            WorkoutSessionInput(date: date, templateId: currentDay?.templateId)
-        )
+        let created = try await api.createSession(WorkoutSessionInput(date: date, templateId: nil))
         knownSessionID = created.id
 
         return created.id

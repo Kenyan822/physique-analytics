@@ -17,15 +17,6 @@ private let exercises = #"""
   {"id":"99999999-9999-9999-9999-999999999999","name":"ラットプルダウン","muscleGroup":"広背筋"}]}
 """#
 
-private let routine = #"""
-{"date":"2026-10-08","routineName":"6日サイクル","todayOrder":1,"days":[
-  {"dayOrder":1,"templateId":"aaaaaaaa-0000-0000-0000-000000000001","templateName":"胸","items":[
-    {"exerciseId":"22222222-2222-2222-2222-222222222222","exerciseName":"ベンチプレス",
-     "muscleGroup":"胸","order":1,"targetSets":5},
-    {"exerciseId":"33333333-3333-3333-3333-333333333333","exerciseName":"ディップス",
-     "muscleGroup":"胸","order":2,"targetSets":4}]}]}
-"""#
-
 /// 種目リストを持っているセッション（並べ替え済み）
 private let sessionWithList = #"""
 {"items":[{"id":"55555555-5555-5555-5555-555555555555","date":"2026-10-08","sets":[],
@@ -46,7 +37,6 @@ private func model(_ sessions: String) async -> (LogModel, FakeTransport) {
     t.responses = [
         (Data(exercises.utf8), 200),
         (Data(sessions.utf8), 200),
-        (Data(routine.utf8), 200),
     ]
     let m = LogModel(api: APIClient(baseURL: base, transport: t),
                      queue: PendingQueue(store: MemoryPendingStore()),
@@ -60,7 +50,7 @@ private func model(_ sessions: String) async -> (LogModel, FakeTransport) {
 @MainActor
 struct SessionExerciseListTests {
     /// #336 で**空から始める**ように変えた。実際にはやらない種目も並ぶと、
-    /// その日やったものが埋もれる。ルーティンは「種目を足す」の一番上に出す
+    /// その日やったものが埋もれる
     /// **記録のある種目は並べる**（#336 の抜け / 本番で 422 が出た）。
     ///
     /// セットを記録した日に session_exercises が空だと、空から始めてしまう。
@@ -78,11 +68,9 @@ struct SessionExerciseListTests {
         let (m, _) = await model(emptySession)
 
         #expect(m.rows.isEmpty)
-        // 選ぶときに上に出すぶんは持っている
-        #expect(m.routineExerciseIds == [bench, dips])
     }
 
-    @Test("**リストがあればそちらが正**（ルーティンより優先）")
+    @Test("**リストがあればそちらが正**")
     func sessionListWins() async {
         let (m, _) = await model(sessionWithList)
 
@@ -156,7 +144,6 @@ struct SessionExerciseListTests {
         t.responses = [
             (Data(exercises.utf8), 200),
             (Data(#"{"items":[]}"#.utf8), 200),
-            (Data(routine.utf8), 200),
         ]
         await m.goToPreviousDay()
 
@@ -499,7 +486,6 @@ struct LastBeforeTests {
         t.responses = [
             (Data(exercises.utf8), 200),
             (Data(#"{"items":[]}"#.utf8), 200),
-            (Data(routine.utf8), 200),
             (Data(#"{"exerciseId":"22222222-2222-2222-2222-222222222222"}"#.utf8), 200),
         ]
         await m.goToPreviousDay()

@@ -7,7 +7,6 @@ import SwiftUI
 struct LogView: View {
     @State private var model: LogModel
     @State private var addingExercise = false
-    @State private var changingDay = false
     @State private var pickingDate = false
     /// 種目マスタに登録する（#264）
     @State private var registering = false
@@ -68,7 +67,6 @@ struct LogView: View {
             .task(id: model.openRowIds) { await model.loadLastForOpen() }
             // **カテゴリ別に全種目。** 今日の想定に無いものをその日だけ足す（#232）
             .sheet(isPresented: $addingExercise) { addExerciseSheet }
-            .sheet(isPresented: $changingDay) { changeDaySheet }
             .alert("エラー", isPresented: $model.showError) {
                 Button("閉じる", role: .cancel) {}
             } message: {
@@ -123,36 +121,15 @@ struct LogView: View {
         )
     }
 
-    /// 全種目をカテゴリ別に出す（#232）。**その日だけ足す。** ルーティンは変わらない。
+    /// 全種目をカテゴリ別に出す（#232）。
     private var addExerciseSheet: some View {
         NavigationStack {
             List {
                 // **大分類は6つ**（#288）。13の見出しが並ぶと目的の種目まで遠い。
                 // `MuscleGroup` 自体は13のまま —— 分析がそれを前提にしている
-                // **今日のルーティンを一番上に**（#336）。並べはしないが、
-                // 探す手間を増やさずに「今日やる想定のもの」を先に見せる
                 let hits = ExerciseFilter.apply(model.exercises, query: exerciseQuery)
-                let routine = model.routineExerciseIds.compactMap { id in
-                    hits.first { $0.id == id }
-                }
-                if !routine.isEmpty {
-                    Section {
-                        ForEach(routine) { e in exerciseRow(e) }
-                    } header: {
-                        Text("今日のルーティン")
-                    } footer: {
-                        Text("足してもルーティンは変わらない")
-                            .font(.caption2)
-                    }
-                }
-
-                // **下の分類からは外す。** 同じ種目が2回出ると、
-                // どちらを押したか分からなくなる
-                let routineIds = Set(routine.map(\.id))
                 ForEach(MuscleArea.allCases, id: \.self) { area in
-                    let items = hits
-                        .filter { !routineIds.contains($0.id) }
-                        .filter { MuscleArea.of($0.muscleGroup) == area }
+                    let items = hits.filter { MuscleArea.of($0.muscleGroup) == area }
                     if !items.isEmpty {
                         Section(area.label) {
                             ForEach(sorted(items)) { e in exerciseRow(e) }
@@ -289,53 +266,7 @@ struct LogView: View {
         .presentationDetents([.medium])
     }
 
-    /// Day を手でずらす（#232）。**予定が乱れた日に使う。**
-    @ViewBuilder
-    private var changeDaySheet: some View {
-        NavigationStack {
-            List {
-                Section {
-                    Button("自動に戻す") {
-                        model.pickDay(nil)
-                        changingDay = false
-                    }
-                } footer: {
-                    Text("やった日だけ進む。前回の次が自動で選ばれる")
-                }
-
-                Section("直接選ぶ") {
-                    ForEach(model.allDays) { d in
-                        Button {
-                            model.pickDay(d)
-                            changingDay = false
-                        } label: {
-                            HStack {
-                                Text("\(d.dayOrder)日目  \(d.templateName)")
-                                Spacer()
-                                if model.currentDay?.templateId == d.templateId {
-                                    Image(systemName: "checkmark").font(.caption)
-                                }
-                            }
-                            .contentShape(Rectangle())
-                        }
-                        .buttonStyle(.plain)
-                    }
-                }
-            }
-            .navigationTitle("今日やる日")
-            .navigationBarTitleDisplayMode(.inline)
-            .toolbar {
-                ToolbarItem(placement: .cancellationAction) {
-                    Button("閉じる") { changingDay = false }
-                }
-            }
-        }
-    }
-
-    /// 今日やる種目（要件 T-01 / #232 / #247）。
-    ///
-    /// **ルーティンはプレースホルダ。** 並べ替え・追加・削除はその日だけに効き、
-    /// ルーティン自体は変わらない（#242）。
+    /// その日の種目（要件 T-01 / #242）。並べ替え・追加・削除はその日だけに効く
     @ViewBuilder
     private var todaySection: some View {
         Section {
@@ -346,7 +277,7 @@ struct LogView: View {
                     exerciseRow(row)
                 }
                 .buttonStyle(.plain)
-                .accessibilityIdentifier("routineRow")
+                .accessibilityIdentifier("sessionRow")
 
                 // **その行の下に開く。** 画面の一番下に入力欄があると、
                 // どの種目を打っているのか分からなくなる（#232）
@@ -366,26 +297,21 @@ struct LogView: View {
             .accessibilityIdentifier("addExercise")
         } header: {
             HStack {
-                Text(model.dayLabel ?? "今日")
+                Text("種目")
                 Spacer()
                 if model.savingRows {
                     ProgressView().controlSize(.mini)
                 }
-                if !model.allDays.isEmpty {
-                    Button("変更") { changingDay = true }
-                        .font(.caption)
-                        .accessibilityIdentifier("changeDay")
-                }
             }
         } footer: {
             if !model.rows.isEmpty {
-                Text("長押しで並べ替え・左スワイプで削除。ルーティンは変わらない")
+                Text("長押しで並べ替え・左スワイプで削除")
                     .font(.caption2)
             }
         }
     }
 
-    /// 1行。ルーティン由来なら目標、手で足したなら部位を添える
+    /// 1行。部位を添える
     private func exerciseRow(_ row: LogModel.Row) -> some View {
         HStack(spacing: 8) {
             VStack(alignment: .leading, spacing: 2) {
@@ -396,7 +322,7 @@ struct LogView: View {
                             .font(.caption).foregroundStyle(.green)
                     }
                 }
-                Text(row.target ?? row.muscleGroup.rawValue)
+                Text(row.muscleGroup.rawValue)
                     .font(.caption).foregroundStyle(.secondary).monospacedDigit()
             }
 
