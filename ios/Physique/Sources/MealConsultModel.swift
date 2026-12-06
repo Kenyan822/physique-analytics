@@ -109,6 +109,12 @@ final class MealConsultModel {
     var places: [String] = []
     private(set) var isSending = false
     private(set) var errorMessage: String?
+    /// その日の相談を読み終えたか。**読む前に送ると、既にある相談と別の相談ができる**
+    private(set) var loaded = false
+    private(set) var lookingUpPlaces = false
+    /// `consult` を送信・切替で差し替えるたびに進める。
+    /// **途中で差し替わった通信の結果は捨てる**（古い結果で新しい状態を上書きしない）
+    private var generation = 0
 
     /// どの日の残りについての相談か
     let date: String
@@ -134,41 +140,53 @@ final class MealConsultModel {
 
     var canSend: Bool {
         let body = message.trimmingCharacters(in: .whitespacesAndNewlines)
+        // 店名は最初の送信でしか送れない。探している間は待つ
+        let ready = loaded && !(consult == nil && lookingUpPlaces)
 
-        return !body.isEmpty && body.count <= Self.maxBody && !isSending
+        // **上限はサーバと同じくコードポイントで数える**（`count` は見た目の文字数）
+        return ready && !body.isEmpty && body.unicodeScalars.count <= Self.maxBody && !isSending
     }
 
     /// その日の一番新しい相談を開く。**別の日の相談は出さない** —— 残りが違う
     func load() async {
         do {
             consult = try await api.listMealConsults().first { $0.date == date }
+            loaded = true
             errorMessage = nil
         } catch {
-            errorMessage = (error as? LocalizedError)?.errorDescription ?? "相談を読み込めない"
+            errorMessage = ((error as? LocalizedError)?.errorDescription ?? "相談を読み込めない") + "。閉じて開き直してください"
         }
     }
 
     /// 近くの店を引く。**許可が無ければ何もしない**（ここで権限は聞かない）
     func lookUpPlaces() async {
-        guard location.permission == .granted, let here = await location.current() else { return }
+        guard location.permission == .granted else { return }
+        lookingUpPlaces = true
+        defer { lookingUpPlaces = false }
+        guard let here = await location.current() else { return }
         places = placeCandidates(await search.places(near: here, radius: placeSearchRadius))
     }
 
     func send() async {
         guard canSend else { return }
-        let body = message.trimmingCharacters(in: .whitespacesAndNewlines)
+        let typed = message
+        let body = typed.trimmingCharacters(in: .whitespacesAndNewlines)
+        let started = generation
 
         errorMessage = nil
         isSending = true
         defer { isSending = false }
 
         do {
-            if let current = consult {
-                consult = try await api.addMealConsultMessage(id: current.id, body: body)
+            let sent = if let current = consult {
+                try await api.addMealConsultMessage(id: current.id, body: body)
             } else {
-                consult = try await api.createMealConsult(date: date, body: body, places: places)
+                try await api.createMealConsult(date: date, body: body, places: places)
             }
-            message = ""
+            // 送っている間に切り替えたなら、送った相談はサーバにあるので開き直せば出る
+            if generation == started { replace(with: sent) }
+            // **送っている間に打ち直した文は消さない**
+            if message == typed { message = "" }
         } catch {
             // **入力は消さない。** 打ち直しにさせない
             errorMessage = (error as? LocalizedError)?.errorDescription ?? "送れない"
@@ -177,11 +195,17 @@ final class MealConsultModel {
 
     /// 話を変える。次に送ったときに新しい相談になる
     func startNew() {
-        consult = nil
+        replace(with: nil)
         errorMessage = nil
     }
 
+    private func replace(with new: MealConsult?) {
+        consult = new
+        generation += 1
+    }
+
     /// 返事を考えている間、数秒おきに取り直す。**返事か失敗が出たら止まる。**
+    /// 取り直しに失敗しても止めない（止めると `status` が変わらず `.task` が再開しない）。
     /// 画面を閉じたら `.task` の cancel で `sleep` が投げて抜ける
     func pollWhileThinking(every interval: Duration = .seconds(3)) async {
         while let current = consult, current.status.isThinking {
@@ -191,12 +215,14 @@ final class MealConsultModel {
                 return
             }
             guard !Task.isCancelled else { return }
+            let started = generation
             do {
-                consult = try await api.mealConsult(id: current.id)
+                let fetched = try await api.mealConsult(id: current.id)
+                guard generation == started else { continue }
+                consult = fetched
+                errorMessage = nil
             } catch {
                 errorMessage = (error as? LocalizedError)?.errorDescription ?? "読み込めない"
-
-                return
             }
         }
     }

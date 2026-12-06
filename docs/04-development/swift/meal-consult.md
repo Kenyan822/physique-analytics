@@ -46,3 +46,28 @@ struct ConsultMacros: Codable { let kcal: Double; ... }
 下書き（[meal-drafts.md](meal-drafts.md)）と同じ形。送ると状態が `pending` に変わり、
 `.task(id:)` が前の task を cancel して新しく始める。返事が来て `answered` になれば
 ループを抜ける。画面を閉じれば cancel され、待っている `sleep` が投げて抜ける。
+
+**取り直しに失敗しても抜けない。** 抜けると `status` は `pending` のままなので、
+`.task(id:)` は再開せず「考えています」が出続ける。
+
+## 途中で差し替わった通信の結果は捨てる（世代の番号）
+
+**状況**: 送信・取り直し・「新しい相談」が同時に起きうる。`await` の間に `consult` が
+差し替わっても、戻ってきた古い結果を代入すると新しい状態を上書きする
+（切り替えたのに前の相談に戻る、新しい質問が `answered` に戻されて取り直しが止まる）。
+
+**判断**: `consult` を差し替えるたびに `generation` を 1 進め、通信の前に覚えた値と
+戻ってきたときの値が違えば結果を捨てる。
+
+```swift
+let started = generation
+let fetched = try await api.mealConsult(id: current.id)
+guard generation == started else { continue }
+consult = fetched
+```
+
+**理由**: `@MainActor` なので代入どうしは競合しないが、`await` を挟むと順番は保証されない。
+`Task` を cancel する方法もあるが、送信は cancel したくない（サーバには届いている）ので、
+結果を捨てる方が単純。
+
+送っている間に打ち直した文も同じ考え方で、送る前の文と同じときだけ入力欄を空にする。

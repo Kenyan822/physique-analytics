@@ -58,8 +58,10 @@ struct MealConsultSheet: View {
                 }
             }
             .task {
+                // 並べて走らせる。店を探している間は最初の送信を待たせる
+                async let places: Void = model.lookUpPlaces()
                 await model.load()
-                await model.lookUpPlaces()
+                await places
             }
             .task(id: model.consult?.status) { await model.pollWhileThinking() }
         }
@@ -69,7 +71,9 @@ struct MealConsultSheet: View {
         VStack(alignment: .leading, spacing: 12) {
             Text("今日の残りの PFC から、近くのコンビニやチェーンで買えるものを提案します。手持ちのプロテインなどで埋められるなら、それも組み合わせます。")
                 .font(.subheadline).foregroundStyle(.secondary)
-            if !model.places.isEmpty {
+            if model.lookingUpPlaces {
+                Text("近くの店を探しています…").font(.caption).foregroundStyle(.secondary)
+            } else if !model.places.isEmpty {
                 Text("近くの店: " + model.places.prefix(3).joined(separator: "、"))
                     .font(.caption).foregroundStyle(.secondary)
             }
