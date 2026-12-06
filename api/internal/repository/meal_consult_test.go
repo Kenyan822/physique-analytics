@@ -157,6 +157,38 @@ func TestMealConsult_失敗を残す(t *testing.T) {
 	}
 }
 
+// 返事を書いている間に足したメッセージは、ジョブが失敗しても返事待ちに残す。
+// **失敗した分は渡し済みにする** —— 残すと同じ失敗を繰り返す
+func TestMealConsult_失敗しても足されたメッセージは返事待ちに残す(t *testing.T) {
+	t.Parallel()
+	ctx := t.Context()
+	repo := repository.NewMealConsult(testdb.Begin(t))
+
+	c, err := repo.Create(ctx, repository.MealConsultInput{Date: dateOf(t, "2031-03-06"), Body: "最初", Context: consultContext(10)})
+	if err != nil {
+		t.Fatal(err)
+	}
+	job, err := claimConsult(t, repo, c.Id.String())
+	if err != nil || job == nil {
+		t.Fatal(err)
+	}
+	if _, err := repo.AddMessage(ctx, c.Id, "追加", consultContext(10)); err != nil {
+		t.Fatal(err)
+	}
+	if err := repo.Fail(ctx, job, "タイムアウト"); err != nil {
+		t.Fatal(err)
+	}
+
+	got, _ := repo.Get(ctx, c.Id)
+	if got.Status != openapi.MealConsultStatusPending {
+		t.Fatalf("status = %v, want pending", got.Status)
+	}
+	next, err := claimConsult(t, repo, c.Id.String())
+	if err != nil || next == nil || len(next.NewMessageIDs) != 1 || next.NewMessageIDs[0] != got.Messages[1].Id {
+		t.Errorf("次に渡すもの = %+v, err = %v", next, err)
+	}
+}
+
 func TestMealConsult_無い相談には足せない(t *testing.T) {
 	t.Parallel()
 	repo := repository.NewMealConsult(testdb.Begin(t))

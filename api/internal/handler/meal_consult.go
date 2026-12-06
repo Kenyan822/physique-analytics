@@ -18,6 +18,7 @@ import (
 const (
 	maxConsultBodyRunes = 1000
 	maxConsultPlaces    = 10
+	maxPlaceRunes       = 100
 	consultListLimit    = 20
 )
 
@@ -59,6 +60,10 @@ func (s *Server) CreateMealConsult(ctx context.Context, req openapi.CreateMealCo
 	if req.Body == nil {
 		return consultCreateFailed("body", "リクエストボディが無い"), nil
 	}
+	// 生成コードは必須項目を確かめない。省くとゼロ値（0001-01-01）で届く
+	if req.Body.Date.IsZero() {
+		return consultCreateFailed("date", "日付が無い"), nil
+	}
 
 	body, msg := consultBody(req.Body.Body)
 	if msg != "" {
@@ -70,6 +75,11 @@ func (s *Server) CreateMealConsult(ctx context.Context, req openapi.CreateMealCo
 	}
 	if len(places) > maxConsultPlaces {
 		return consultCreateFailed("places", fmt.Sprintf("店は %d 件まで", maxConsultPlaces)), nil
+	}
+	for _, p := range places {
+		if n := utf8.RuneCountInString(p); n == 0 || n > maxPlaceRunes {
+			return consultCreateFailed("places", fmt.Sprintf("店名は 1〜%d 文字", maxPlaceRunes)), nil
+		}
 	}
 
 	msgCtx, err := s.consultContext(ctx, req.Body.Date)

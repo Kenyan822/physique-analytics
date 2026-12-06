@@ -125,6 +125,9 @@ func TestCreateMealConsult_入力を確かめる(t *testing.T) {
 		{"本文が空白だけ", map[string]any{"date": "2026-11-01", "body": "   "}},
 		{"本文が長すぎる", map[string]any{"date": "2026-11-01", "body": strings.Repeat("あ", 1001)}},
 		{"店が多すぎる", map[string]any{"date": "2026-11-01", "body": "夜", "places": tooManyPlaces}},
+		{"店名が空", map[string]any{"date": "2026-11-01", "body": "夜", "places": []string{""}}},
+		{"店名が長すぎる", map[string]any{"date": "2026-11-01", "body": "夜", "places": []string{strings.Repeat("店", 101)}}},
+		{"日付が無い", map[string]any{"body": "夜"}},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {

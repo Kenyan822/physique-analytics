@@ -179,12 +179,10 @@ func (r *MealConsult) Claim(ctx context.Context, staleAfter time.Duration) (*Con
 		return nil, fmt.Errorf("返事待ちを取り出せない: %w", err)
 	}
 
-	c, err := r.Get(ctx, id)
-	if err != nil {
-		return nil, err
-	}
-	job := &ConsultJob{Consult: c}
-
+	// **未読を先に読み、相談は後で読む。** 逆だと、間に足されたメッセージが
+	// 未読に入るのに会話に入らず、返事の無いまま渡し済みになる。
+	// この順なら、間に足されたものは会話に出て未読には入らず、次の返事で拾われる
+	job := &ConsultJob{}
 	rows, err := r.db.Query(ctx, `
 		select id, context from meal_consult_messages
 		where consult_id = $1 and role = 'user' and consumed_at is null
@@ -209,6 +207,11 @@ func (r *MealConsult) Claim(ctx context.Context, staleAfter time.Duration) (*Con
 	if err := rows.Err(); err != nil {
 		return nil, fmt.Errorf("メッセージを読めない: %w", err)
 	}
+	rows.Close()
+
+	if job.Consult, err = r.Get(ctx, id); err != nil {
+		return nil, err
+	}
 	// 新しいメッセージに context が無ければ（落ちたジョブの取り直しなど）、最後の利用者のものを使う
 	if job.Context == nil {
 		var raw []byte
@@ -226,10 +229,8 @@ func (r *MealConsult) Claim(ctx context.Context, staleAfter time.Duration) (*Con
 }
 
 // Finish は返事を書き、渡したメッセージを既読にする。
-// **書いている間に足されたメッセージがあれば返事待ちに戻す。**
+// **書いている間に足されたメッセージがあれば返事待ちに戻す**（reopenIfUnread）。
 func (r *MealConsult) Finish(ctx context.Context, job *ConsultJob, reply string, suggestions json.RawMessage) error {
-	ids := uuidStrings(job.NewMessageIDs)
-
 	const q = `
 		with m as (
 			update meal_consult_messages set consumed_at = now() where id = any($4::uuid[])
@@ -237,30 +238,49 @@ func (r *MealConsult) Finish(ctx context.Context, job *ConsultJob, reply string,
 			insert into meal_consult_messages (consult_id, role, body, suggestions, consumed_at)
 			values ($1, 'assistant', $2, $3::jsonb, now())
 		)
-		update meal_consults set
-			error = null,
-			updated_at = now(),
-			status = case
-				when exists (select 1 from meal_consult_messages
-				             where consult_id = $1 and role = 'user' and consumed_at is null
-				               and not (id = any($4::uuid[])))
-				then 'pending' else 'answered' end
+		update meal_consults set status = 'answered', error = null, updated_at = now()
 		where id = $1 and status = 'running'`
 
-	if _, err := r.db.Exec(ctx, q, job.Consult.Id, reply, string(suggestions), ids); err != nil {
+	if _, err := r.db.Exec(ctx, q, job.Consult.Id, reply, string(suggestions), uuidStrings(job.NewMessageIDs)); err != nil {
 		return fmt.Errorf("返事を保存できない: %w", err)
 	}
 
-	return nil
+	return r.reopenIfUnread(ctx, job.Consult.Id)
 }
 
-// Fail は失敗を残す。利用者が書き直せば、もう一度返事待ちになる。
+// Fail は失敗を残す。**渡したメッセージは既読にする** —— 残すと次の起動で同じ失敗を繰り返す。
+// 書いている間に足されたメッセージがあれば返事待ちに戻す。
+// 利用者が書き直せば、もう一度返事待ちになる。
 func (r *MealConsult) Fail(ctx context.Context, job *ConsultJob, message string) error {
-	_, err := r.db.Exec(ctx, `
+	const q = `
+		with m as (
+			update meal_consult_messages set consumed_at = now() where id = any($3::uuid[])
+		)
 		update meal_consults set status = 'failed', error = left($2, 1000), updated_at = now()
-		where id = $1 and status = 'running'`, job.Consult.Id, message)
-	if err != nil {
+		where id = $1 and status = 'running'`
+
+	if _, err := r.db.Exec(ctx, q, job.Consult.Id, message, uuidStrings(job.NewMessageIDs)); err != nil {
 		return fmt.Errorf("失敗を保存できない: %w", err)
+	}
+
+	return r.reopenIfUnread(ctx, job.Consult.Id)
+}
+
+// reopenIfUnread は未読のメッセージが残っていれば返事待ちに戻す。
+//
+// **Finish / Fail と同じ文では判定できない。** 書いている間に AddMessage が相談の行を
+// ロックしていると、Finish はコミットを待ってから行を更新するが、副問い合わせは
+// 文の開始時点のスナップショットで読むので、足されたメッセージが見えない。
+// 別の文にすれば、その時点でコミット済みのものが見える。
+// これより後に足されたものは、AddMessage 自身が返事待ちにする。
+func (r *MealConsult) reopenIfUnread(ctx context.Context, id uuid.UUID) error {
+	_, err := r.db.Exec(ctx, `
+		update meal_consults set status = 'pending', updated_at = now()
+		where id = $1 and status in ('answered', 'failed')
+		  and exists (select 1 from meal_consult_messages
+		              where consult_id = $1 and role = 'user' and consumed_at is null)`, id)
+	if err != nil {
+		return fmt.Errorf("返事待ちに戻せない: %w", err)
 	}
 
 	return nil
