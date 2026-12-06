@@ -459,6 +459,76 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/meal-consults": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * 最近の相談（要件 N-09 /
+         * @description 新しい順に 20 件。メッセージも含む
+         */
+        get: operations["listMealConsults"];
+        put?: never;
+        /**
+         * 残りの PFC からおすすめを相談する（要件 N-09 /
+         * @description 作った時点でエージェントが返事を書き始め、**1〜2 分後に** `status: answered` になる。
+         *     待たずに閉じてよい。届いたら通知する。
+         *
+         *     **送った時点の残り PFC（`GET /v1/targets/{date}` と同じ計算）と食品マスタを、
+         *     メッセージと一緒に保存する。** エージェントはそれを前提に提案する
+         */
+        post: operations["createMealConsult"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/meal-consults/{consultId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                consultId: components["parameters"]["ConsultId"];
+            };
+            cookie?: never;
+        };
+        /** 相談を 1 件（要件 N-09） */
+        get: operations["getMealConsult"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/meal-consults/{consultId}/messages": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                consultId: components["parameters"]["ConsultId"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * 相談に続けて書く（要件 N-09）
+         * @description 返事待ちに戻る。**返事を書いている最中に送ってもよい。** 次の返事でまとめて読む。
+         *     そのときの残り PFC をもう一度保存する（間に食事を記録していれば変わっている）
+         */
+        post: operations["addMealConsultMessage"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/meal-drafts": {
         parameters: {
             query?: never;
@@ -2033,6 +2103,71 @@ export interface components {
             /** Format: date-time */
             createdAt: string;
         };
+        MealConsultInput: {
+            /**
+             * Format: date
+             * @description どの日の残りについての相談か（JST）
+             */
+            date: string;
+            body: string;
+            /** @description 端末が周辺から引いた店の名前（近い順）。**緯度経度は送らない** */
+            places?: string[];
+        };
+        MealConsult: {
+            /** Format: uuid */
+            id: string;
+            /** Format: date */
+            date: string;
+            /**
+             * @description pending 返事待ち / running 返事を書いている / answered 返事済み / failed 失敗
+             * @enum {string}
+             */
+            status: "pending" | "running" | "answered" | "failed";
+            placeCandidates: string[];
+            error?: string | null;
+            /** @description 古い順 */
+            messages: components["schemas"]["MealConsultMessage"][];
+            /** Format: date-time */
+            createdAt: string;
+            /** Format: date-time */
+            updatedAt: string;
+        };
+        MealConsultMessage: {
+            /** Format: uuid */
+            id: string;
+            /** @enum {string} */
+            role: "user" | "assistant";
+            body: string;
+            /** @description 利用者のメッセージのとき、送った時点の残り PFC。目標が無ければ null */
+            remaining?: components["schemas"]["Macros"] | null;
+            /** @description エージェントの返事のとき、提案。無ければ空 */
+            suggestions?: components["schemas"]["ConsultSuggestion"][];
+            /** Format: date-time */
+            createdAt: string;
+        };
+        ConsultSuggestion: {
+            /** @description 提案の見出し（「ローソン + プロテイン」など） */
+            title: string;
+            /** @description 買う店。手持ちだけなら null */
+            place?: string | null;
+            items: components["schemas"]["ConsultSuggestionItem"][];
+            total: components["schemas"]["Macros"];
+            /** @description 補足（どの表の値か・残りに対してどうか） */
+            note?: string | null;
+        };
+        ConsultSuggestionItem: {
+            name: string;
+            /**
+             * @description chain 店の公式の表 / own 食品マスタ（手持ち） / other それ以外の推定
+             * @enum {string}
+             */
+            source: "chain" | "own" | "other";
+            qty?: string | null;
+            kcal?: number | null;
+            proteinG?: number | null;
+            fatG?: number | null;
+            carbG?: number | null;
+        };
         MealDraft: {
             /** Format: uuid */
             id: string;
@@ -2216,6 +2351,7 @@ export interface components {
         SessionId: string;
         SetId: string;
         TemplateId: string;
+        ConsultId: string;
         DraftId: string;
         MuscleGroup: components["schemas"]["MuscleGroup"];
         /** @description 論理削除済みを含めるか。同期用途以外では false */
@@ -3170,6 +3306,110 @@ export interface operations {
             };
             400: components["responses"]["BadRequest"];
             401: components["responses"]["Unauthorized"];
+        };
+    };
+    listMealConsults: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        items: components["schemas"]["MealConsult"][];
+                    };
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+        };
+    };
+    createMealConsult: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["MealConsultInput"];
+            };
+        };
+        responses: {
+            /** @description 返事待ち */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MealConsult"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            422: components["responses"]["ValidationFailed"];
+        };
+    };
+    getMealConsult: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                consultId: components["parameters"]["ConsultId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MealConsult"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            404: components["responses"]["NotFound"];
+        };
+    };
+    addMealConsultMessage: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                consultId: components["parameters"]["ConsultId"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    body: string;
+                };
+            };
+        };
+        responses: {
+            /** @description 返事待ち */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MealConsult"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            404: components["responses"]["NotFound"];
+            422: components["responses"]["ValidationFailed"];
         };
     };
     listMealDrafts: {
