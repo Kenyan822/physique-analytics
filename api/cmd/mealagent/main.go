@@ -1,6 +1,7 @@
-// Command mealagent は推定待ちの食事の下書きを片付けるジョブ（要件 N-06 / ADR-0019）。
+// Command mealagent は推定待ちの食事の下書きと、返事待ちの相談を片付けるジョブ
+// （要件 N-06 / N-09、ADR-0019）。
 //
-// Cloud Run Jobs で動く。API が下書きを作るたびに起動され、推定待ちが無くなるまで
+// Cloud Run Jobs で動く。API が下書きや相談を作るたびに起動され、待ちが無くなるまで
 // 処理して終わる。手元でも同じように動かせる:
 //
 //	DATABASE_URL=... R2_...=... CLAUDE_CODE_OAUTH_TOKEN=... go run ./cmd/mealagent
@@ -84,15 +85,20 @@ func run() error {
 	})
 
 	runner := mealagent.NewRunner(repository.NewMealDraft(pool.DB()), r2, agent, work)
-	// 通知は任意。キーが無ければ知らせない（アプリを開けば確認待ちに出る）
+	consults := mealagent.NewConsultRunner(repository.NewMealConsult(pool.DB()), agent, work)
+	// 通知は任意。キーが無ければ知らせない（アプリを開けば確認待ちや相談に出る）
 	if token, user := os.Getenv("PUSHOVER_TOKEN"), os.Getenv("PUSHOVER_USER"); token != "" && user != "" {
-		runner = runner.WithNotifier(mealagent.NewPushover(token, user, &http.Client{Timeout: 10 * time.Second}))
+		notifier := mealagent.NewPushover(token, user, &http.Client{Timeout: 10 * time.Second})
+		runner = runner.WithNotifier(notifier)
+		consults = consults.WithNotifier(notifier)
 	}
 
-	n, err := runner.Drain(ctx)
-	slog.Info("推定のジョブが終わった", slog.Int("処理した件数", n))
+	// **片方が DB に書けず止まっても、もう片方は回す。** 待ちは DB に残るので次の起動で拾う
+	n, derr := runner.Drain(ctx)
+	m, cerr := consults.Drain(ctx)
+	slog.Info("推定のジョブが終わった", slog.Int("下書き", n), slog.Int("相談", m))
 
-	return err
+	return errors.Join(derr, cerr)
 }
 
 // writeMCPConfig はエージェント用 MCP の設定を書く。

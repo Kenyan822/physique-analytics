@@ -27,6 +27,7 @@ struct BodyView: View {
             }
             .navigationBarTitleDisplayMode(.inline)
             // **食事・記録と同じ形**（#193 / #232 と揃える・#275）
+            .settingsButton()
             .toolbar {
                 ToolbarItem(placement: .principal) { dateNav }
                 // 推移を見る口（要件 A-06 / #307）。**毎日触るのがここなので、

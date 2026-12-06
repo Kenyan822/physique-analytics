@@ -49,6 +49,8 @@ tags:
     description: オフライン同期
   - name: transfer
     description: CSV インポート / エクスポート
+  - name: memo
+    description: 自由メモ
 
 paths:
   # パスは /healthz にしない。Cloud Run の Google Frontend が
@@ -781,6 +783,94 @@ paths:
         "400": { $ref: "#/components/responses/BadRequest" }
         "401": { $ref: "#/components/responses/Unauthorized" }
 
+  /v1/meal-consults:
+    get:
+      operationId: listMealConsults
+      tags: [nutrition]
+      summary: 最近の相談（要件 N-09 / #423）
+      description: 新しい順に 20 件。メッセージも含む
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [items]
+                properties:
+                  items:
+                    type: array
+                    items: { $ref: "#/components/schemas/MealConsult" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+    post:
+      operationId: createMealConsult
+      tags: [nutrition]
+      summary: 残りの PFC からおすすめを相談する（要件 N-09 / #423）
+      description: |
+        作った時点でエージェントが返事を書き始め、**1〜2 分後に** `status: answered` になる。
+        待たずに閉じてよい。届いたら通知する。
+
+        **送った時点の残り PFC（`GET /v1/targets/{date}` と同じ計算）と食品マスタを、
+        メッセージと一緒に保存する。** エージェントはそれを前提に提案する
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/MealConsultInput" }
+      responses:
+        "202":
+          description: 返事待ち
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/MealConsult" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "422": { $ref: "#/components/responses/ValidationFailed" }
+
+  /v1/meal-consults/{consultId}:
+    parameters:
+      - $ref: "#/components/parameters/ConsultId"
+    get:
+      operationId: getMealConsult
+      tags: [nutrition]
+      summary: 相談を 1 件（要件 N-09）
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/MealConsult" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "404": { $ref: "#/components/responses/NotFound" }
+
+  /v1/meal-consults/{consultId}/messages:
+    parameters:
+      - $ref: "#/components/parameters/ConsultId"
+    post:
+      operationId: addMealConsultMessage
+      tags: [nutrition]
+      summary: 相談に続けて書く（要件 N-09）
+      description: |
+        返事待ちに戻る。**返事を書いている最中に送ってもよい。** 次の返事でまとめて読む。
+        そのときの残り PFC をもう一度保存する（間に食事を記録していれば変わっている）
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [body]
+              properties:
+                body: { type: string, minLength: 1, maxLength: 1000 }
+      responses:
+        "202":
+          description: 返事待ち
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/MealConsult" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "422": { $ref: "#/components/responses/ValidationFailed" }
+
   /v1/meal-drafts:
     get:
       operationId: listMealDrafts
@@ -1161,6 +1251,41 @@ paths:
                     items: { $ref: "#/components/schemas/Meal" }
         "401": { $ref: "#/components/responses/Unauthorized" }
         "404": { $ref: "#/components/responses/NotFound" }
+        "422": { $ref: "#/components/responses/ValidationFailed" }
+
+  /v1/memo:
+    get:
+      operationId: getMemo
+      tags: [memo]
+      summary: 自由メモを返す（要件 G-01 / #414）
+      description: |
+        1 枚だけのメモ。まだ書いていなければ本文は空文字で、`updatedAt` は無い
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Memo" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+    put:
+      operationId: putMemo
+      tags: [memo]
+      summary: 自由メモを丸ごと置き換える（要件 G-01 / #414）
+      description: |
+        本文を全置換する。**後から届いたものが勝つ**（ADR-0014 と同じ LWW）。
+        利用者は 1 人で、同時に 2 台で書く想定が無いため、版の突き合わせはしない
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/MemoInput" }
+      responses:
+        "200":
+          description: 保存後のメモ
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Memo" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
         "422": { $ref: "#/components/responses/ValidationFailed" }
 
   /v1/targets/manual:
@@ -1916,6 +2041,11 @@ components:
       in: path
       required: true
       schema: { type: string, format: uuid }
+    ConsultId:
+      name: consultId
+      in: path
+      required: true
+      schema: { type: string, format: uuid }
     DraftId:
       name: draftId
       in: path
@@ -2667,6 +2797,27 @@ components:
           description: 省くか空なら引数なし
           items: { $ref: "#/components/schemas/FoodItemComponent" }
 
+    Memo:
+      type: object
+      required: [body]
+      properties:
+        body:
+          type: string
+          description: 本文。まだ書いていなければ空文字
+        updatedAt:
+          type: string
+          format: date-time
+          description: 最後に保存した時刻。まだ書いていなければ無い
+
+    MemoInput:
+      type: object
+      required: [body]
+      properties:
+        body:
+          type: string
+          maxLength: 20000
+          description: 本文。空文字も可（全部消す）
+
     ManualTargets:
       type: object
       required: [proteinG, fatG, carbG]
@@ -3065,6 +3216,92 @@ components:
       properties:
         body: { type: string }
         createdAt: { type: string, format: date-time }
+
+    MealConsultInput:
+      type: object
+      required: [date, body]
+      properties:
+        date:
+          type: string
+          format: date
+          description: どの日の残りについての相談か（JST）
+        body: { type: string, minLength: 1, maxLength: 1000 }
+        places:
+          type: array
+          maxItems: 10
+          description: 端末が周辺から引いた店の名前（近い順）。**緯度経度は送らない**
+          items: { type: string, minLength: 1, maxLength: 100 }
+
+    MealConsult:
+      type: object
+      required: [id, date, status, placeCandidates, messages, createdAt, updatedAt]
+      properties:
+        id: { type: string, format: uuid }
+        date: { type: string, format: date }
+        status:
+          type: string
+          enum: [pending, running, answered, failed]
+          description: pending 返事待ち / running 返事を書いている / answered 返事済み / failed 失敗
+          x-enum-varnames: [MealConsultStatusPending, MealConsultStatusRunning, MealConsultStatusAnswered, MealConsultStatusFailed]
+        placeCandidates:
+          type: array
+          items: { type: string }
+        error: { type: [string, "null"] }
+        messages:
+          type: array
+          description: 古い順
+          items: { $ref: "#/components/schemas/MealConsultMessage" }
+        createdAt: { type: string, format: date-time }
+        updatedAt: { type: string, format: date-time }
+
+    MealConsultMessage:
+      type: object
+      required: [id, role, body, createdAt]
+      properties:
+        id: { type: string, format: uuid }
+        role:
+          type: string
+          enum: [user, assistant]
+          x-enum-varnames: [MealConsultMessageRoleUser, MealConsultMessageRoleAssistant]
+        body: { type: string }
+        remaining:
+          description: 利用者のメッセージのとき、送った時点の残り PFC。目標が無ければ null
+          oneOf:
+            - $ref: "#/components/schemas/Macros"
+            - type: "null"
+        suggestions:
+          type: array
+          description: エージェントの返事のとき、提案。無ければ空
+          items: { $ref: "#/components/schemas/ConsultSuggestion" }
+        createdAt: { type: string, format: date-time }
+
+    ConsultSuggestion:
+      type: object
+      required: [title, items, total]
+      properties:
+        title: { type: string, description: 提案の見出し（「ローソン + プロテイン」など） }
+        place: { type: [string, "null"], description: 買う店。手持ちだけなら null }
+        items:
+          type: array
+          items: { $ref: "#/components/schemas/ConsultSuggestionItem" }
+        total: { $ref: "#/components/schemas/Macros" }
+        note: { type: [string, "null"], description: 補足（どの表の値か・残りに対してどうか） }
+
+    ConsultSuggestionItem:
+      type: object
+      required: [name, source]
+      properties:
+        name: { type: string }
+        source:
+          type: string
+          enum: [chain, own, other]
+          description: chain 店の公式の表 / own 食品マスタ（手持ち） / other それ以外の推定
+          x-enum-varnames: [ConsultSourceChain, ConsultSourceOwn, ConsultSourceOther]
+        qty: { type: [string, "null"] }
+        kcal: { type: [number, "null"] }
+        proteinG: { type: [number, "null"] }
+        fatG: { type: [number, "null"] }
+        carbG: { type: [number, "null"] }
 
     MealDraft:
       type: object
