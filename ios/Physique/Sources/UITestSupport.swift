@@ -281,6 +281,17 @@ private final class StubTransport: HTTPTransport, @unchecked Sendable {
                 ],
             ], 200)
 
+        // 計画（P-01 / #415）。**今日から相対で置く**。固定の日付だとそのうち過去になり、帯が出なくなる
+        case ("GET", let p) where p.hasSuffix("/v1/plan"):
+            let today = JST.dateString()
+            return ([
+                "phases": [
+                    ["name": "減量A", "startsOn": shiftDays(today, -10), "endsOn": shiftDays(today, 60), "goalKgPerWeek": -0.5],
+                    ["name": "ブレイク", "startsOn": shiftDays(today, 61), "endsOn": shiftDays(today, 74), "goalKgPerWeek": 0],
+                ],
+                "nutrition": [:], "volumeRanges": [],
+            ], 200)
+
         case ("GET", let p) where p.hasSuffix("/v1/memo"):
             return (["body": memoBody], 200)
 
