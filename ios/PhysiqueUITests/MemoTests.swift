@@ -35,6 +35,8 @@ final class MemoTests: XCTestCase {
 
     /// 設定はタブから外し、右上の歯車から開く
     func test_歯車から設定を開ける() {
+        // 食事タブには置いていない（日付が押し出される）
+        app.tabBars.buttons["メモ"].tap()
         let gear = app.buttons["openSettings"].firstMatch
         XCTAssertTrue(gear.waitForExistence(timeout: UITimeout.slow), "歯車が出ること")
         XCTAssertTrue(gear.isHittable, "押せる位置にあること")

@@ -61,7 +61,8 @@ struct MealView: View {
                 recorded
             }
             .navigationBarTitleDisplayMode(.inline)
-            .settingsButton()
+            // **歯車は置かない。** 上のバーに既に 4 つあり、5 つ目で真ん中の日付が押し出される。
+            // 設定は他のタブの歯車から開ける
             .toolbar {
                 ToolbarItem(placement: .principal) { dateNav }
                 // **撮る口と受け取る口を左に並べる**（N-06 / ADR-0019）。
