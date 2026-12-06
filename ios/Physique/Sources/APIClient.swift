@@ -429,6 +429,19 @@ struct APIClient: Sendable {
         try await requestNoContent("DELETE", "v1/food-items/\(id.uuidString.lowercased())")
     }
 
+    // MARK: - 自由メモ（G-01 / #414）
+
+    func memo() async throws -> Memo {
+        try await request(Memo.self, "GET", "v1/memo")
+    }
+
+    /// 本文を丸ごと置き換える
+    func putMemo(_ body: String) async throws -> Memo {
+        struct Input: Encodable { let body: String }
+
+        return try await request(Memo.self, "PUT", "v1/memo", body: Input(body: body))
+    }
+
     /// 手で決めた摂取目標（要件 N-05）。設定していなければ nil
     func manualTargets() async throws -> ManualTargets? {
         struct Response: Decodable { let targets: ManualTargets? }

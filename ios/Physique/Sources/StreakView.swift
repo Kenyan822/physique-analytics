@@ -43,6 +43,7 @@ struct StreakView: View {
                 }
             }
             .navigationBarTitleDisplayMode(.inline)
+            .settingsButton()
             .toolbar { ToolbarItem(placement: .principal) { monthNav } }
             .task { await model.load() }
             // **カレンダーから降りられる**（#276）。日を押すとその日の中身が出る
