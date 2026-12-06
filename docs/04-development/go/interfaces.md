@@ -95,3 +95,31 @@ func checkEnum[T enumValue](v T) string {
 **判断**: 許可リストを引数で受ける形（`checkEnum(v, openapi.Breakfast, ...)`）も書いたが、
 捨てた。仕様の写しが2箇所になり、片方だけ古くなる。生成物が知っていることを
 手で書き直さない。
+
+## 振る舞いの差し替えは、関数を持つ struct で足りることがある
+
+**状況**: 食事のエージェント（`mealagent.ClaudeCLI`）は下書きの推定専用で、指示・出力の型・出力の検証が
+固定だった。相談（#423）でも同じ実行の仕組み（道具の絞り込み・安全装置でのやり直し）を使いたい。
+
+**判断**: インターフェースにせず、3 つを組にした struct を渡す。
+
+```go
+type Task struct {
+	SystemPrompt string
+	Schema       string
+	Parse        func(stdout []byte) (Result, error)
+}
+
+var DraftTask   = Task{SystemPrompt, ProposalSchema, ParseResult}
+var ConsultTask = Task{ConsultSystemPrompt, ConsultSchema, ParseConsultResult}
+```
+
+`Request.Task` が nil なら `DraftTask` にして、既存の呼び出し側は触らない。
+
+**理由**: 違いは「値 2 つと関数 1 つ」だけで、状態を持たない。インターフェースにすると
+`draftTask` / `consultTask` という空の型を 2 つ作ってメソッドを 3 つずつ生やすことになる。
+Go の関数は値なので、フィールドに入れれば済む（TypeScript でオブジェクトに関数を持たせるのと同じ感覚）。
+**実装が増えて状態を持つようになったら**インターフェースにする。
+
+`Parse` を差し替えられるので、テストでは偽の `claude`（シェルスクリプト）の出力を
+相談用の検証にかけられる。

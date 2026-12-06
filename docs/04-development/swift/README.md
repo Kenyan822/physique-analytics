@@ -28,6 +28,7 @@ Go 側は [docs/04-development/go/](../go/)。
 | [session-rows.md](session-rows.md) | **その日の種目の行**。行の id を種目から塊に移す、仮の id を応答で置き換える、`decodeIfPresent` の既定値、符号を欄に持たない |
 | [meal-drafts.md](meal-drafts.md) | **食事の下書き**（N-06）。EXIF は縮める前に読む、`Task.value` は見捨てられない、`.task(id:)` で取り直す、`T??` |
 | [memo.md](memo.md) | **自由メモ**（G-01）。端末に即書き・止まってから送る、`Binding(get:set:)`、`scenePhase`、Swift 6 の UI テストで中身の変化を待つ |
+| [meal-consult.md](meal-consult.md) | **残りの PFC からの相談**（N-09）。入口を見出しに置く、`safeAreaInset` で入力欄を固定する、kcal を `Int` で受けない |
 | [offline.md](offline.md) | `PendingQueue`。電波が切れても記録が消えない仕組み（要件 T-07）、画面の状態がそのまま送信の中身になる罠 |
 | [build-config.md](build-config.md) | xcconfig → `Info.plist` → `AppConfig`。署名と bundle ID |
 | [testing.md](testing.md) | Swift Testing、偽物の注入、タイムゾーン依存の落とし方 |

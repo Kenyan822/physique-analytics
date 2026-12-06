@@ -118,6 +118,12 @@ type FoodItemRepository interface {
 	MarkUsed(ctx context.Context, id uuid.UUID) error
 }
 
+// MemoRepository は自由メモ（要件 G-01）へのアクセス。
+type MemoRepository interface {
+	Get(ctx context.Context) (openapi.Memo, error)
+	Put(ctx context.Context, body string) (openapi.Memo, error)
+}
+
 // ManualTargetsRepository は手で決めた摂取目標へのアクセス（要件 N-05）。
 //
 // **nil でもよい。** 未設定なら自動計算（A-02）だけが使われる
@@ -238,8 +244,12 @@ type Server struct {
 	days DayRepository
 	// mealDrafts も任意。未設定なら写真からの推定（N-06）だけが使えない
 	mealDrafts MealDraftRepository
-	uploader   PhotoUploader
-	launcher   AgentLauncher
+	// memo も任意。未設定なら空のメモを返し、保存は 422
+	memo MemoRepository
+	// mealConsults も任意。未設定なら残りの PFC からの相談（N-09）だけが使えない
+	mealConsults MealConsultRepository
+	uploader     PhotoUploader
+	launcher     AgentLauncher
 }
 
 // WithFoodItems は食品マスタの置き場所を差す（要件 N-02）。
@@ -274,6 +284,13 @@ func (s *Server) WithDays(r DayRepository) *Server {
 // WithManualTargets は手で決めた摂取目標の置き場所を差す（要件 N-05）。
 func (s *Server) WithManualTargets(r ManualTargetsRepository) *Server {
 	s.manualTargets = r
+
+	return s
+}
+
+// WithMemo は自由メモの置き場所を設定する。
+func (s *Server) WithMemo(r MemoRepository) *Server {
+	s.memo = r
 
 	return s
 }

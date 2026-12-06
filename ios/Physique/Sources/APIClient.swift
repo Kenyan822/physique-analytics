@@ -303,6 +303,40 @@ struct APIClient: Sendable {
         )
     }
 
+    // MARK: - 残りの PFC からの相談（N-09）
+
+    /// 新しい順に 20 件
+    func listMealConsults() async throws -> [MealConsult] {
+        struct Response: Decodable { let items: [MealConsult] }
+
+        return try await request(Response.self, "GET", "/v1/meal-consults").items
+    }
+
+    /// 相談を始める。**返事は 1〜2 分後**に届く（202）
+    func createMealConsult(date: String, body: String, places: [String]) async throws -> MealConsult {
+        struct Body: Encodable { let date: String; let body: String; let places: [String] }
+
+        return try await request(
+            MealConsult.self, "POST", "/v1/meal-consults",
+            body: Body(date: date, body: body, places: places)
+        )
+    }
+
+    func mealConsult(id: UUID) async throws -> MealConsult {
+        try await request(MealConsult.self, "GET", "/v1/meal-consults/\(id.uuidString.lowercased())")
+    }
+
+    /// 相談を続ける。サーバがその時点の残りを添え直す
+    func addMealConsultMessage(id: UUID, body: String) async throws -> MealConsult {
+        struct Body: Encodable { let body: String }
+
+        return try await request(
+            MealConsult.self, "POST",
+            "/v1/meal-consults/\(id.uuidString.lowercased())/messages",
+            body: Body(body: body)
+        )
+    }
+
     /// 提案を確定して記録する。**直した値を送ってよい**
     func confirmMealDraft(id: UUID, items: [MealDraftItem]) async throws -> [Meal] {
         struct Body: Encodable { let items: [MealDraftItem] }

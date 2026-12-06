@@ -140,6 +140,9 @@ private final class StubTransport: HTTPTransport, @unchecked Sendable {
         StubTransport.draft(id: "dddddddd-0000-4000-8000-000000000002", status: "failed"),
     ]
 
+    /// 相談（N-09）。**空で始める** —— 書き出しから送るまでを押せるか見たい
+    private var mealConsults: [[String: Any]] = []
+
     func send(_ request: URLRequest) async throws -> (Data, HTTPURLResponse) {
         let path = request.url?.path ?? ""
         let method = request.httpMethod ?? "GET"
@@ -165,6 +168,36 @@ private final class StubTransport: HTTPTransport, @unchecked Sendable {
         path: String, method: String, body: [String: Any]
     ) -> ([String: Any], Int) {
         switch (method, path) {
+        // MARK: 残りの PFC からの相談（N-09）。**下書きの `/messages` より前に置く**
+
+        case ("GET", let p) where p.hasSuffix("/v1/meal-consults"):
+            return (["items": mealConsults], 200)
+
+        // **返事待ちのままにする。** 「考えています」が出ることを見たい
+        case ("POST", let p) where p.hasSuffix("/v1/meal-consults"):
+            let c = Self.consult(
+                date: body["date"] as? String ?? JST.dateString(),
+                message: body["body"] as? String ?? ""
+            )
+            mealConsults.insert(c, at: 0)
+
+            return (c, 202)
+
+        case ("POST", let p) where p.contains("/v1/meal-consults/") && p.hasSuffix("/messages"):
+            let id = lastPath(p, drop: 1)
+            guard let i = mealConsults.firstIndex(where: { $0["id"] as? String == id }) else { return ([:], 404) }
+            var messages = mealConsults[i]["messages"] as? [[String: Any]] ?? []
+            messages.append(Self.consultMessage(body["body"] as? String ?? ""))
+            mealConsults[i]["messages"] = messages
+            mealConsults[i]["status"] = "pending"
+
+            return (mealConsults[i], 202)
+
+        case ("GET", let p) where p.contains("/v1/meal-consults/"):
+            guard let c = mealConsults.first(where: { $0["id"] as? String == lastPath(p) }) else { return ([:], 404) }
+
+            return (c, 200)
+
         // MARK: 食事の下書き（N-06 / ADR-0019）
 
         case ("GET", let p) where p.hasSuffix("/v1/meal-drafts"):
@@ -425,6 +458,23 @@ private final class StubTransport: HTTPTransport, @unchecked Sendable {
     }
 
     /// 下書き1件。値は公開してよい架空のもの（ADR-0002）
+    private static func consult(date: String, message: String) -> [String: Any] {
+        [
+            "id": UUID().uuidString.lowercased(), "date": date, "status": "pending",
+            "placeCandidates": [], "error": NSNull(),
+            "messages": [consultMessage(message)],
+            "createdAt": "2026-12-06T10:00:00Z", "updatedAt": "2026-12-06T10:00:00Z",
+        ]
+    }
+
+    private static func consultMessage(_ body: String) -> [String: Any] {
+        [
+            "id": UUID().uuidString.lowercased(), "role": "user", "body": body,
+            "remaining": ["kcal": 800, "proteinG": 40, "fatG": 20, "carbG": 90],
+            "createdAt": "2026-12-06T10:00:00Z",
+        ]
+    }
+
     private static func draft(id: String, status: String) -> [String: Any] {
         let proposal: Any = status == "proposed" ? [
             "place": "テスト食堂",
