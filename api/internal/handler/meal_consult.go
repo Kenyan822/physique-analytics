@@ -161,28 +161,10 @@ func (s *Server) AddMealConsultMessage(ctx context.Context, req openapi.AddMealC
 	return openapi.AddMealConsultMessage202JSONResponse(c), nil
 }
 
-// consultFood は食品マスタのうちエージェントに渡す項目。
-// **自分のプロテインなどで埋められるかを考えさせるため**に渡す
-type consultFood struct {
-	Name     string   `json:"name"`
-	Qty      *string  `json:"qty,omitempty"`
-	ProteinG *float32 `json:"proteinG,omitempty"`
-	FatG     *float32 `json:"fatG,omitempty"`
-	CarbG    *float32 `json:"carbG,omitempty"`
-}
-
-// consultContextBody は送った時点の前提。メッセージに保存し、エージェントに渡す
-type consultContextBody struct {
-	Remaining *openapi.Macros `json:"remaining,omitempty"`
-	Target    *openapi.Macros `json:"target,omitempty"`
-	Consumed  *openapi.Macros `json:"consumed,omitempty"`
-	FoodItems []consultFood   `json:"foodItems"`
-}
-
 // consultContext はその日の残りと食品マスタを集める。
 // 目標が決まっていない（フェーズも手動目標も無い）日は残りを入れない。相談自体は受ける
 func (s *Server) consultContext(ctx context.Context, date openapi_types.Date) (json.RawMessage, error) {
-	out := consultContextBody{FoodItems: []consultFood{}}
+	out := repository.ConsultContext{FoodItems: []repository.ConsultFood{}}
 
 	res, err := s.GetDailyTargets(ctx, openapi.GetDailyTargetsRequestObject{Date: date})
 	if err != nil {
@@ -199,7 +181,7 @@ func (s *Server) consultContext(ctx context.Context, date openapi_types.Date) (j
 			return nil, err
 		}
 		for _, f := range items {
-			out.FoodItems = append(out.FoodItems, consultFood{
+			out.FoodItems = append(out.FoodItems, repository.ConsultFood{
 				Name: f.Name, Qty: f.Qty, ProteinG: f.ProteinG, FatG: f.FatG, CarbG: f.CarbG,
 			})
 		}
