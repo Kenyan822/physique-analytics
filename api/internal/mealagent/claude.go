@@ -58,17 +58,22 @@ func NewClaudeCLI(cfg ClaudeConfig) *ClaudeCLI {
 	return &ClaudeCLI{cfg: cfg}
 }
 
-// Args は claude に渡す引数。テストと手元での再現のために公開している。
+// Args は下書きの推定で claude に渡す引数。テストと手元での再現のために公開している。
 func (c *ClaudeCLI) Args(prompt string) []string {
-	return c.argsFor(prompt, c.cfg.Model)
+	return c.argsFor(DraftTask, prompt, c.cfg.Model)
 }
 
-func (c *ClaudeCLI) argsFor(prompt, model string) []string {
+// TaskArgs は task で claude に渡す引数。
+func (c *ClaudeCLI) TaskArgs(task Task, prompt string) []string {
+	return c.argsFor(task, prompt, c.cfg.Model)
+}
+
+func (c *ClaudeCLI) argsFor(task Task, prompt, model string) []string {
 	args := []string{
 		"-p", prompt,
 		"--output-format", "json",
-		"--json-schema", ProposalSchema,
-		"--system-prompt", SystemPrompt,
+		"--json-schema", task.Schema,
+		"--system-prompt", task.SystemPrompt,
 		"--tools", strings.Join(builtinTools, ","),
 		"--allowedTools", strings.Join(append(append([]string{}, builtinTools...), mcpTools...), ","),
 		// 許可していないものは確認せずに拒否する（ヘッドレスなので確認する相手がいない）
@@ -104,8 +109,9 @@ func (c *ClaudeCLI) runWith(ctx context.Context, req Request, model string) (Res
 	ctx, cancel := context.WithTimeout(ctx, c.cfg.Timeout)
 	defer cancel()
 
+	task := req.task()
 	//nolint:gosec // G204: Bin は設定（環境変数）から、引数はこのパッケージで組み立てる。シェルを通さない
-	cmd := exec.CommandContext(ctx, c.cfg.Bin, c.argsFor(req.Prompt, model)...)
+	cmd := exec.CommandContext(ctx, c.cfg.Bin, c.argsFor(task, req.Prompt, model)...)
 	// 写真は作業ディレクトリに置いてある。Read はここから読む
 	cmd.Dir = req.WorkDir
 	// 標準入力を待たせない（待つと「no stdin data received」で数秒止まる）
@@ -118,11 +124,11 @@ func (c *ClaudeCLI) runWith(ctx context.Context, req Request, model string) (Res
 	if err := cmd.Run(); err != nil {
 		// is_error の応答でも終了コードは 0 以外になりうる。出力があれば中身で判断する
 		if stdout.Len() > 0 {
-			return ParseResult(stdout.Bytes())
+			return task.Parse(stdout.Bytes())
 		}
 
 		return Result{}, fmt.Errorf("claude が失敗した: %w: %.500s", err, stderr.String())
 	}
 
-	return ParseResult(stdout.Bytes())
+	return task.Parse(stdout.Bytes())
 }

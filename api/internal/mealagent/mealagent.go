@@ -19,17 +19,37 @@ import (
 	"github.com/Kenyan822/physique-analytics/api/internal/repository"
 )
 
+// Task はエージェントに何をさせるか。指示・出力の型・出力の読み方の組。
+type Task struct {
+	SystemPrompt string
+	Schema       string
+	Parse        func(stdout []byte) (Result, error)
+}
+
+// DraftTask は食事の下書きの推定（N-06）。
+var DraftTask = Task{SystemPrompt: SystemPrompt, Schema: ProposalSchema, Parse: ParseResult}
+
 // Request はエージェントへの1回の依頼。
 type Request struct {
+	// Task は nil なら下書きの推定
+	Task   *Task
 	Prompt string
 	// PhotoPaths[i] は写真 i の置き場所。WorkDir の中にある
 	PhotoPaths []string
 	WorkDir    string
 }
 
+func (r Request) task() Task {
+	if r.Task == nil {
+		return DraftTask
+	}
+
+	return *r.Task
+}
+
 // Result はエージェントの出力。
 type Result struct {
-	// Proposal は openapi.MealProposal の形の JSON
+	// Proposal は構造化出力。下書きでは openapi.MealProposal、相談では ConsultOutput の形
 	Proposal  json.RawMessage
 	SessionID string
 }
@@ -198,6 +218,30 @@ func BuildPrompt(job *repository.AgentJob, photoPaths []string) string {
 
 // ParseResult は `claude -p --output-format json` の出力から提案を取り出す。
 func ParseResult(stdout []byte) (Result, error) {
+	res, err := parseEnvelope(stdout)
+	if err != nil {
+		return Result{}, err
+	}
+
+	// スキーマで縛っているが、保存する前に API の型として読めるかを確かめる
+	var p openapi.MealProposal
+	if err := json.Unmarshal(res.Proposal, &p); err != nil {
+		return Result{}, fmt.Errorf("提案の形が違う: %w", err)
+	}
+	for _, ph := range p.Photos {
+		if !ph.Role.Valid() {
+			return Result{}, fmt.Errorf("知らない写真の役割: %q", ph.Role)
+		}
+	}
+	if p.Confidence != nil && !p.Confidence.Valid() {
+		return Result{}, fmt.Errorf("知らない確度: %q", *p.Confidence)
+	}
+
+	return res, nil
+}
+
+// parseEnvelope は claude の出力の外側を読み、構造化出力を取り出す。
+func parseEnvelope(stdout []byte) (Result, error) {
 	var env struct {
 		IsError          bool            `json:"is_error"`
 		Result           string          `json:"result"`
@@ -212,20 +256,6 @@ func ParseResult(stdout []byte) (Result, error) {
 	}
 	if len(env.StructuredOutput) == 0 || string(env.StructuredOutput) == "null" {
 		return Result{}, fmt.Errorf("構造化出力が無い: %.500s", env.Result)
-	}
-
-	// スキーマで縛っているが、保存する前に API の型として読めるかを確かめる
-	var p openapi.MealProposal
-	if err := json.Unmarshal(env.StructuredOutput, &p); err != nil {
-		return Result{}, fmt.Errorf("提案の形が違う: %w", err)
-	}
-	for _, ph := range p.Photos {
-		if !ph.Role.Valid() {
-			return Result{}, fmt.Errorf("知らない写真の役割: %q", ph.Role)
-		}
-	}
-	if p.Confidence != nil && !p.Confidence.Valid() {
-		return Result{}, fmt.Errorf("知らない確度: %q", *p.Confidence)
 	}
 
 	return Result{Proposal: env.StructuredOutput, SessionID: env.SessionID}, nil
@@ -269,13 +299,13 @@ func (r *Runner) WithNotifier(n Notifier) *Runner {
 	return r
 }
 
-// notify は知らせる。**失敗しても推定は失敗にしない。** 下書きは残っていて、
-// アプリを開けば確認待ちに出る。
-func (r *Runner) notify(ctx context.Context, n Notice) {
-	if r.notifier == nil {
+// notify は知らせる。notifier は nil でよい。**失敗しても推定は失敗にしない。**
+// 下書きも相談の返事も残っていて、アプリを開けば見える。
+func notify(ctx context.Context, notifier Notifier, n Notice) {
+	if notifier == nil {
 		return
 	}
-	if err := r.notifier.Notify(ctx, n); err != nil {
+	if err := notifier.Notify(ctx, n); err != nil {
 		slog.WarnContext(ctx, "通知を送れない", slog.Any("error", err))
 	}
 }
@@ -306,7 +336,7 @@ func (r *Runner) Drain(ctx context.Context) (int, error) {
 			if ferr := r.store.Fail(ctx, job, err.Error()); ferr != nil {
 				return n, errors.Join(err, ferr)
 			}
-			r.notify(ctx, Notice{
+			notify(ctx, r.notifier, Notice{
 				Title:   "食事の推定に失敗しました",
 				Message: "アプリの「確認待ち」から、直すか手で入力してください",
 			})
@@ -316,7 +346,7 @@ func (r *Runner) Drain(ctx context.Context) (int, error) {
 		if err := r.store.Finish(ctx, job, res.Proposal, res.SessionID); err != nil {
 			return n, err
 		}
-		r.notify(ctx, Notice{
+		notify(ctx, r.notifier, Notice{
 			Title:   "食事の提案ができました",
 			Message: "アプリの「確認待ち」で確かめてください",
 		})

@@ -231,9 +231,11 @@ type Server struct {
 	// mealDrafts も任意。未設定なら写真からの推定（N-06）だけが使えない
 	mealDrafts MealDraftRepository
 	// memo も任意。未設定なら空のメモを返し、保存は 422
-	memo     MemoRepository
-	uploader PhotoUploader
-	launcher AgentLauncher
+	memo MemoRepository
+	// mealConsults も任意。未設定なら残りの PFC からの相談（N-09）だけが使えない
+	mealConsults MealConsultRepository
+	uploader     PhotoUploader
+	launcher     AgentLauncher
 }
 
 // WithFoodItems は食品マスタの置き場所を差す（要件 N-02）。
