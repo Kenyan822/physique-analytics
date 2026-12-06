@@ -36,6 +36,8 @@ let package = Package(
                 // 食事の下書きの画面（N-06）。**判断は MealAgentDraftModel.swift 側にあり、
                 // そちらはテストがある**
                 "MealDraftViews.swift",
+                // 相談の画面（N-09）。**判断は MealConsultModel.swift 側にあり、そちらはテストがある**
+                "MealConsultViews.swift",
                 // MapKit の検索は実機でしか意味のある答えを返さない。
                 // 並べ方は NearbyPlaces.swift 側にあり、そちらはテストがある
                 "MapKitPlaceSearch.swift",

@@ -28,6 +28,8 @@ struct MealView: View {
     @State private var drafts: MealDraftsModel
     @State private var composingDraft = false
     @State private var showingDrafts = false
+    /// 残りの PFC からの相談（要件 N-09）
+    @State private var consulting = false
     private let location: LocationSource
     private let placeSearch: PlaceSearch
     @Environment(\.scenePhase) private var scenePhase
@@ -120,6 +122,9 @@ struct MealView: View {
             .task { await model.loadFoodItems() }
             .refreshable { await model.load() }
             .sheet(isPresented: $enteringRough) { roughSheet }
+            .sheet(isPresented: $consulting) {
+                MealConsultSheet(api: api, date: model.date, location: location, search: placeSearch)
+            }
             .sheet(isPresented: $composingDraft) {
                 MealDraftComposeSheet(
                     api: api, location: location, search: placeSearch,
@@ -731,8 +736,23 @@ struct MealView: View {
                     .font(.caption).foregroundStyle(.secondary)
             }
         } header: {
-            Text(model.remaining == nil ? "今日の合計" : "今日の残り / 合計")
-                .dismissesKeyboardWhenTapped()
+            HStack {
+                Text(model.remaining == nil ? "今日の合計" : "今日の残り / 合計")
+                    .dismissesKeyboardWhenTapped()
+                Spacer()
+                // **見出しに置く。** Form に行を足すと記録ボタンが下に押される（#202）
+                Button {
+                    focus = nil
+                    consulting = true
+                } label: {
+                    Label("おすすめを相談", systemImage: "bubble.left.and.text.bubble.right")
+                        .font(.caption)
+                        .padding(.vertical, 6)
+                        .contentShape(Rectangle())
+                }
+                .textCase(nil)
+                .accessibilityIdentifier("openConsult")
+            }
         }
     }
 
