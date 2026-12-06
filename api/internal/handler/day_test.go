@@ -66,12 +66,12 @@ func f64(v float64) *float64 { return &v }
 func TestGetDay_食事と筋トレと体組成を1回で返す(t *testing.T) {
 	t.Parallel()
 
-	tname, order := "胸", 1
+	tname := "胸"
 	st := &stubDays{records: repository.DayRecords{
 		Kcal:     1800,
 		Consumed: analytics.PFC{ProteinG: 150, FatG: 60, CarbG: 200},
 		Targets:  []analytics.StreakTarget{{StartsOn: "2026-10-01", PFC: analytics.PFC{ProteinG: 180, FatG: 70, CarbG: 250}}},
-		Workout: &repository.DayWorkout{TemplateName: &tname, DayOrder: &order, Exercises: []repository.DayExercise{
+		Workout: &repository.DayWorkout{TemplateName: &tname, Exercises: []repository.DayExercise{
 			{Name: "種目A", SetCount: 5, TopWeightKg: 60},
 			{Name: "種目B", SetCount: 3, TopWeightKg: 20},
 		}},
@@ -103,8 +103,8 @@ func TestGetDay_食事と筋トレと体組成を1回で返す(t *testing.T) {
 	if w == nil || w.SetCount != 8 || len(w.Exercises) != 2 {
 		t.Fatalf("workout = %+v, want 8 セット・2 種目", w)
 	}
-	if w.TemplateName == nil || *w.TemplateName != "胸" || w.DayOrder == nil || *w.DayOrder != 1 {
-		t.Errorf("template = %v, dayOrder = %v", w.TemplateName, w.DayOrder)
+	if w.TemplateName == nil || *w.TemplateName != "胸" {
+		t.Errorf("template = %v", w.TemplateName)
 	}
 	if e := w.Exercises[0]; e.ExerciseName != "種目A" || e.SetCount != 5 || e.TopWeightKg != 60 {
 		t.Errorf("exercises[0] = %+v", e)
