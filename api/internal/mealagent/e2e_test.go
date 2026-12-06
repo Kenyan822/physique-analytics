@@ -194,3 +194,66 @@ func TestE2E_一言だけから提案を作る(t *testing.T) {
 	agent := mealagent.NewClaudeCLI(mealagent.ClaudeConfig{MCPConfig: cfgPath, Model: os.Getenv("E2E_MODEL")})
 	drain(t, mealagent.NewRunner(drafts, filePhotos{}, agent, work), drafts, rec.Draft.Id)
 }
+
+// 残りの PFC からの相談（N-09）。E2E_CONSULT で一言を差し替えられる。
+// 残りと手持ちの食品は架空の値（個人の値を使わない）
+func TestE2E_相談に返事をする(t *testing.T) {
+	body := os.Getenv("E2E_CONSULT")
+	if body == "" {
+		t.Skip("E2E_CONSULT が無い")
+	}
+	ctx := t.Context()
+
+	pool, err := pgxpool.New(ctx, e2eDSN)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(pool.Close)
+	consults := repository.NewMealConsult(pool)
+
+	work := t.TempDir()
+	mcpBin := filepath.Join(work, "physique-mcp")
+	if out, err := exec.CommandContext(ctx, "go", "build", "-o", mcpBin, "../../cmd/mcp").CombinedOutput(); err != nil {
+		t.Fatalf("MCP をビルドできない: %v\n%s", err, out)
+	}
+	cfg, _ := json.Marshal(map[string]any{"mcpServers": map[string]any{"physique": map[string]any{
+		"command": mcpBin, "args": []string{"-agent"}, "env": map[string]string{"DATABASE_URL": e2eDSN},
+	}}})
+	cfgPath := filepath.Join(work, "mcp.json")
+	if err := os.WriteFile(cfgPath, cfg, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := pool.Exec(ctx, `update meal_consults set status = 'answered' where status in ('pending', 'running')`); err != nil {
+		t.Fatal(err)
+	}
+
+	p := float32(24)
+	msgCtx, _ := json.Marshal(repository.ConsultContext{
+		Remaining: &openapi.Macros{Kcal: 700, ProteinG: 50, FatG: 15, CarbG: 80},
+		FoodItems: []repository.ConsultFood{{Name: "ホエイプロテイン", ProteinG: &p}},
+	})
+	c, err := consults.Create(ctx, repository.MealConsultInput{
+		Date: openapi_types.Date{Time: timeutil.Today()}, Body: body, Places: e2ePlaces(), Context: msgCtx,
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() {
+		_, _ = pool.Exec(context.Background(), `delete from meal_consults where id = $1`, c.Id)
+	})
+
+	agent := mealagent.NewClaudeCLI(mealagent.ClaudeConfig{MCPConfig: cfgPath, Model: os.Getenv("E2E_MODEL")})
+	start := time.Now()
+	if _, err := mealagent.NewConsultRunner(consults, agent, work).Drain(ctx); err != nil {
+		t.Fatalf("Drain: %v", err)
+	}
+	got, err := consults.Get(ctx, c.Id)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got.Status != openapi.MealConsultStatusAnswered || len(got.Messages) != 2 {
+		t.Fatalf("Status = %v, Error = %v", got.Status, deref(got.Error))
+	}
+	b, _ := json.MarshalIndent(got.Messages[1], "", "  ")
+	t.Logf("%.0f 秒\n%s", time.Since(start).Seconds(), b)
+}

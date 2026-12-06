@@ -36,6 +36,25 @@ type MealConsultInput struct {
 	Context json.RawMessage
 }
 
+// ConsultContext は利用者がメッセージを送った時点の前提。メッセージに保存し、エージェントに渡す。
+// 残りは目標が決まっていない日には無い
+type ConsultContext struct {
+	Remaining *openapi.Macros `json:"remaining,omitempty"`
+	Target    *openapi.Macros `json:"target,omitempty"`
+	Consumed  *openapi.Macros `json:"consumed,omitempty"`
+	FoodItems []ConsultFood   `json:"foodItems"`
+}
+
+// ConsultFood は食品マスタのうちエージェントに渡す項目。
+// **自分のプロテインなどで埋められるかを考えさせるため**に渡す
+type ConsultFood struct {
+	Name     string   `json:"name"`
+	Qty      *string  `json:"qty,omitempty"`
+	ProteinG *float32 `json:"proteinG,omitempty"`
+	FatG     *float32 `json:"fatG,omitempty"`
+	CarbG    *float32 `json:"carbG,omitempty"`
+}
+
 // ConsultJob はジョブが取り出した返事待ちの相談。
 type ConsultJob struct {
 	Consult openapi.MealConsult
