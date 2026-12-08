@@ -87,7 +87,8 @@ func run() error {
 		// 推定のジョブは任意。未設定なら下書きは推定待ちのまま残る
 		WithMealDrafts(repository.NewMealDraft(pool.DB()), r2, mealAgentLauncher(ctx, cfg)).
 		WithMealConsults(repository.NewMealConsult(pool.DB())).
-		WithMemo(repository.NewMemo(pool.DB())))
+		WithMemo(repository.NewMemo(pool.DB())).
+		WithCarryovers(repository.NewCarryover(pool.DB())))
 
 	if cfg.AuthDisabled {
 		// ローカル開発専用。本番でこのログが出ていたら設定ミス

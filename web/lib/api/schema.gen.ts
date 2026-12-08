@@ -864,6 +864,38 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/targets/{date}/carryover": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description 引く先の日。JST の日付（ADR-0013） */
+                date: string;
+            };
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * 前日の超過分をこの日の目標から引く（要件 N-10）
+         * @description 前日の目標を超えて食べた分（栄養素ごとに 実績 − 目標 の正の部分）を、
+         *     **押した時点の値で**保存し、この日の目標から引く。もう一度送ると計算し直して上書きする。
+         *
+         *     **食事の記録は変えない。** 記録として足すと TDEE の推定と分析が二重に数える。
+         *     **自動では引かない**（利用者がボタンで決める。PM の決定 2026-12-08）。
+         *     不足分は持ち越さない。
+         */
+        put: operations["putTargetCarryover"];
+        post?: never;
+        /**
+         * 引いた超過分を取り消す
+         * @description 引いていなくても 200（何度送っても同じ）。
+         */
+        delete: operations["deleteTargetCarryover"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/blood-tests": {
         parameters: {
             query?: never;
@@ -1787,7 +1819,10 @@ export interface components {
             phase?: string | null;
             goalKgPerWeek?: number | null;
             tdeeKcal?: number | null;
-            /** @description 摂取目標。TDEE を推定できず手動目標も無ければ null */
+            /**
+             * @description 摂取目標。TDEE を推定できず手動目標も無ければ null。
+             *     **前日の超過分を引いていれば、引いたあとの値**（`carryover` が内訳）
+             */
             target?: components["schemas"]["Macros"] | null;
             /**
              * @description `target` がどこから来たか。**手動値が自動計算を黙って上書きしていると、
@@ -1795,14 +1830,26 @@ export interface components {
              * @enum {string|null}
              */
             targetSource?: "manual" | "computed" | null;
+            /** @description この日の目標から引いた前日の超過分（要件 N-10）。引いていなければ null */
+            carryover?: components["schemas"]["Macros"] | null;
+            /**
+             * @description まだ引いていない前日の超過分。**引けるときだけ**値がある
+             *     （前日に目標があり、どれかの栄養素が超えていて、この日にまだ引いていない）。
+             *     クライアントはこれがあるときだけ引くボタンを出す
+             */
+            carryoverAvailable?: components["schemas"]["Macros"] | null;
             consumed: components["schemas"]["Macros"];
             /** @description 目標 − 実績。target が無ければ null */
             remaining?: components["schemas"]["Macros"] | null;
             /** @description 次の大会と必要ペース（要件 A-10） */
             contest?: components["schemas"]["ContestCountdown"] | null;
-            /** @description 摂取が下限（体重×24kcal）に達しているか（要件 A-03） */
+            /**
+             * @description 摂取が下限（体重×24kcal）に達しているか（要件 A-03）。
+             *     **前日の超過分を引く前の自動計算の目標で判定する**（計画の目標が下限に当たっているかを見るもの。
+             *     引いた日は一時的に下回ることがある）
+             */
             intakeFloorHit?: boolean;
-            /** @description 炭水化物の目標が下限を割っているか（要件 A-03） */
+            /** @description 炭水化物の目標が下限を割っているか（要件 A-03）。`intakeFloorHit` と同じく、引く前の目標で判定する */
             carbBelowFloor?: boolean;
             /**
              * @description 残量を埋める食品の候補（要件 N-07）。**履歴から作る**ので、
@@ -3939,6 +3986,56 @@ export interface operations {
         requestBody?: never;
         responses: {
             /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DailyTargets"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            422: components["responses"]["ValidationFailed"];
+        };
+    };
+    putTargetCarryover: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description 引く先の日。JST の日付（ADR-0013） */
+                date: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description 引いたあとのその日の目標と残量 */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DailyTargets"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            422: components["responses"]["ValidationFailed"];
+        };
+    };
+    deleteTargetCarryover: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description 引く先の日。JST の日付（ADR-0013） */
+                date: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description 取り消したあとのその日の目標と残量 */
             200: {
                 headers: {
                     [name: string]: unknown;
