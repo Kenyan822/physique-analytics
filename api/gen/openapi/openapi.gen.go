@@ -703,8 +703,16 @@ type DailyMetricsInput struct {
 // DailyTargets defines model for DailyTargets.
 type DailyTargets struct {
 	// CarbBelowFloor 炭水化物の目標が下限を割っているか（要件 A-03）
-	CarbBelowFloor *bool  `json:"carbBelowFloor,omitempty"`
-	Consumed       Macros `json:"consumed"`
+	CarbBelowFloor *bool `json:"carbBelowFloor,omitempty"`
+
+	// Carryover この日の目標から引いた前日の超過分（要件 N-10）。引いていなければ null
+	Carryover *Macros `json:"carryover,omitempty"`
+
+	// CarryoverAvailable まだ引いていない前日の超過分。**引けるときだけ**値がある
+	// （前日に目標があり、どれかの栄養素が超えていて、この日にまだ引いていない）。
+	// クライアントはこれがあるときだけ引くボタンを出す
+	CarryoverAvailable *Macros `json:"carryoverAvailable,omitempty"`
+	Consumed           Macros  `json:"consumed"`
 
 	// Contest 次の大会と必要ペース（要件 A-10）
 	Contest       *ContestCountdown  `json:"contest,omitempty"`
@@ -723,7 +731,8 @@ type DailyTargets struct {
 	// 食べたことのないものは出ない。目標を超えていれば空。
 	Suggestions *[]FoodSuggestion `json:"suggestions,omitempty"`
 
-	// Target 摂取目標。TDEE を推定できず手動目標も無ければ null
+	// Target 摂取目標。TDEE を推定できず手動目標も無ければ null。
+	// **前日の超過分を引いていれば、引いたあとの値**（`carryover` が内訳）
 	Target *Macros `json:"target,omitempty"`
 
 	// TargetSource `target` がどこから来たか。**手動値が自動計算を黙って上書きしていると、
@@ -2192,6 +2201,12 @@ type ServerInterface interface {
 	// GetDailyTargets その日の摂取目標と残量
 	// (GET /v1/targets/{date})
 	GetDailyTargets(w http.ResponseWriter, r *http.Request, date openapi_types.Date)
+	// DeleteTargetCarryover 引いた超過分を取り消す
+	// (DELETE /v1/targets/{date}/carryover)
+	DeleteTargetCarryover(w http.ResponseWriter, r *http.Request, date openapi_types.Date)
+	// PutTargetCarryover 前日の超過分をこの日の目標から引く（要件 N-10）
+	// (PUT /v1/targets/{date}/carryover)
+	PutTargetCarryover(w http.ResponseWriter, r *http.Request, date openapi_types.Date)
 	// ListTemplates テンプレートの一覧
 	// (GET /v1/templates)
 	ListTemplates(w http.ResponseWriter, r *http.Request)
@@ -3950,6 +3965,58 @@ func (siw *ServerInterfaceWrapper) GetDailyTargets(w http.ResponseWriter, r *htt
 	handler.ServeHTTP(w, r)
 }
 
+// DeleteTargetCarryover operation middleware
+func (siw *ServerInterfaceWrapper) DeleteTargetCarryover(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "date" -------------
+	var date openapi_types.Date
+
+	err = runtime.BindStyledParameterWithOptions("simple", "date", r.PathValue("date"), &date, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "date", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "date", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.DeleteTargetCarryover(w, r, date)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// PutTargetCarryover operation middleware
+func (siw *ServerInterfaceWrapper) PutTargetCarryover(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "date" -------------
+	var date openapi_types.Date
+
+	err = runtime.BindStyledParameterWithOptions("simple", "date", r.PathValue("date"), &date, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "date", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "date", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.PutTargetCarryover(w, r, date)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
 // ListTemplates operation middleware
 func (siw *ServerInterfaceWrapper) ListTemplates(w http.ResponseWriter, r *http.Request) {
 
@@ -4507,6 +4574,8 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v1/targets/manual/entries", wrapper.CreateManualTargetEntry)
 	m.HandleFunc(http.MethodDelete+" "+options.BaseURL+"/v1/targets/manual/entries/{entryId}", wrapper.DeleteManualTargetEntry)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/targets/{date}", wrapper.GetDailyTargets)
+	m.HandleFunc(http.MethodDelete+" "+options.BaseURL+"/v1/targets/{date}/carryover", wrapper.DeleteTargetCarryover)
+	m.HandleFunc(http.MethodPut+" "+options.BaseURL+"/v1/targets/{date}/carryover", wrapper.PutTargetCarryover)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/blood-tests", wrapper.ListBloodTests)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v1/blood-tests", wrapper.CreateBloodTest)
 	m.HandleFunc(http.MethodDelete+" "+options.BaseURL+"/v1/blood-tests/{bloodTestId}", wrapper.DeleteBloodTest)
@@ -8456,6 +8525,114 @@ func (response GetDailyTargets422ApplicationProblemPlusJSONResponse) VisitGetDai
 	return err
 }
 
+type DeleteTargetCarryoverRequestObject struct {
+	Date openapi_types.Date `json:"date"`
+}
+
+type DeleteTargetCarryoverResponseObject interface {
+	VisitDeleteTargetCarryoverResponse(w http.ResponseWriter) error
+}
+
+type DeleteTargetCarryover200JSONResponse DailyTargets
+
+func (response DeleteTargetCarryover200JSONResponse) VisitDeleteTargetCarryoverResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type DeleteTargetCarryover401ApplicationProblemPlusJSONResponse struct {
+	UnauthorizedApplicationProblemPlusJSONResponse
+}
+
+func (response DeleteTargetCarryover401ApplicationProblemPlusJSONResponse) VisitDeleteTargetCarryoverResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type DeleteTargetCarryover422ApplicationProblemPlusJSONResponse struct {
+	ValidationFailedApplicationProblemPlusJSONResponse
+}
+
+func (response DeleteTargetCarryover422ApplicationProblemPlusJSONResponse) VisitDeleteTargetCarryoverResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(422)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type PutTargetCarryoverRequestObject struct {
+	Date openapi_types.Date `json:"date"`
+}
+
+type PutTargetCarryoverResponseObject interface {
+	VisitPutTargetCarryoverResponse(w http.ResponseWriter) error
+}
+
+type PutTargetCarryover200JSONResponse DailyTargets
+
+func (response PutTargetCarryover200JSONResponse) VisitPutTargetCarryoverResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type PutTargetCarryover401ApplicationProblemPlusJSONResponse struct {
+	UnauthorizedApplicationProblemPlusJSONResponse
+}
+
+func (response PutTargetCarryover401ApplicationProblemPlusJSONResponse) VisitPutTargetCarryoverResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type PutTargetCarryover422ApplicationProblemPlusJSONResponse struct {
+	ValidationFailedApplicationProblemPlusJSONResponse
+}
+
+func (response PutTargetCarryover422ApplicationProblemPlusJSONResponse) VisitPutTargetCarryoverResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(422)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
 type ListTemplatesRequestObject struct {
 }
 
@@ -9357,6 +9534,12 @@ type StrictServerInterface interface {
 	// GetDailyTargets その日の摂取目標と残量
 	// (GET /v1/targets/{date})
 	GetDailyTargets(ctx context.Context, request GetDailyTargetsRequestObject) (GetDailyTargetsResponseObject, error)
+	// DeleteTargetCarryover 引いた超過分を取り消す
+	// (DELETE /v1/targets/{date}/carryover)
+	DeleteTargetCarryover(ctx context.Context, request DeleteTargetCarryoverRequestObject) (DeleteTargetCarryoverResponseObject, error)
+	// PutTargetCarryover 前日の超過分をこの日の目標から引く（要件 N-10）
+	// (PUT /v1/targets/{date}/carryover)
+	PutTargetCarryover(ctx context.Context, request PutTargetCarryoverRequestObject) (PutTargetCarryoverResponseObject, error)
 	// ListTemplates テンプレートの一覧
 	// (GET /v1/templates)
 	ListTemplates(ctx context.Context, request ListTemplatesRequestObject) (ListTemplatesResponseObject, error)
@@ -11445,6 +11628,58 @@ func (sh *strictHandler) GetDailyTargets(w http.ResponseWriter, r *http.Request,
 		sh.options.ResponseErrorHandlerFunc(w, r, err)
 	} else if validResponse, ok := response.(GetDailyTargetsResponseObject); ok {
 		if err := validResponse.VisitGetDailyTargetsResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// DeleteTargetCarryover operation middleware
+func (sh *strictHandler) DeleteTargetCarryover(w http.ResponseWriter, r *http.Request, date openapi_types.Date) {
+	var request DeleteTargetCarryoverRequestObject
+
+	request.Date = date
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.DeleteTargetCarryover(ctx, request.(DeleteTargetCarryoverRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "DeleteTargetCarryover")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(DeleteTargetCarryoverResponseObject); ok {
+		if err := validResponse.VisitDeleteTargetCarryoverResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// PutTargetCarryover operation middleware
+func (sh *strictHandler) PutTargetCarryover(w http.ResponseWriter, r *http.Request, date openapi_types.Date) {
+	var request PutTargetCarryoverRequestObject
+
+	request.Date = date
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.PutTargetCarryover(ctx, request.(PutTargetCarryoverRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "PutTargetCarryover")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(PutTargetCarryoverResponseObject); ok {
+		if err := validResponse.VisitPutTargetCarryoverResponse(w); err != nil {
 			sh.options.ResponseErrorHandlerFunc(w, r, err)
 		}
 	} else if response != nil {

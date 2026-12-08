@@ -1396,6 +1396,46 @@ paths:
         "401": { $ref: "#/components/responses/Unauthorized" }
         "422": { $ref: "#/components/responses/ValidationFailed" }
 
+  /v1/targets/{date}/carryover:
+    parameters:
+      - name: date
+        in: path
+        required: true
+        schema: { type: string, format: date }
+        description: 引く先の日。JST の日付（ADR-0013）
+    put:
+      operationId: putTargetCarryover
+      tags: [nutrition]
+      summary: 前日の超過分をこの日の目標から引く（要件 N-10）
+      description: |
+        前日の目標を超えて食べた分（栄養素ごとに 実績 − 目標 の正の部分）を、
+        **押した時点の値で**保存し、この日の目標から引く。もう一度送ると計算し直して上書きする。
+
+        **食事の記録は変えない。** 記録として足すと TDEE の推定と分析が二重に数える。
+        **自動では引かない**（利用者がボタンで決める。PM の決定 2026-12-08）。
+        不足分は持ち越さない。
+      responses:
+        "200":
+          description: 引いたあとのその日の目標と残量
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/DailyTargets" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "422": { $ref: "#/components/responses/ValidationFailed" }
+    delete:
+      operationId: deleteTargetCarryover
+      tags: [nutrition]
+      summary: 引いた超過分を取り消す
+      description: 引いていなくても 200（何度送っても同じ）。
+      responses:
+        "200":
+          description: 取り消したあとのその日の目標と残量
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/DailyTargets" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "422": { $ref: "#/components/responses/ValidationFailed" }
+
   /v1/blood-tests:
     get:
       operationId: listBloodTests
@@ -2786,7 +2826,9 @@ components:
         goalKgPerWeek: { type: [number, "null"] }
         tdeeKcal: { type: [number, "null"] }
         target:
-          description: 摂取目標。TDEE を推定できず手動目標も無ければ null
+          description: |
+            摂取目標。TDEE を推定できず手動目標も無ければ null。
+            **前日の超過分を引いていれば、引いたあとの値**（`carryover` が内訳）
           oneOf:
             - $ref: "#/components/schemas/Macros"
             - type: "null"
@@ -2796,6 +2838,20 @@ components:
           description: |
             `target` がどこから来たか。**手動値が自動計算を黙って上書きしていると、
             体重が動いても目標が変わらない理由が分からなくなる**ので明示する
+        carryover:
+          description: |
+            この日の目標から引いた前日の超過分（要件 N-10）。引いていなければ null
+          oneOf:
+            - $ref: "#/components/schemas/Macros"
+            - type: "null"
+        carryoverAvailable:
+          description: |
+            まだ引いていない前日の超過分。**引けるときだけ**値がある
+            （前日に目標があり、どれかの栄養素が超えていて、この日にまだ引いていない）。
+            クライアントはこれがあるときだけ引くボタンを出す
+          oneOf:
+            - $ref: "#/components/schemas/Macros"
+            - type: "null"
         consumed: { $ref: "#/components/schemas/Macros" }
         remaining:
           description: 目標 − 実績。target が無ければ null

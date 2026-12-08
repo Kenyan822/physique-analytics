@@ -4,6 +4,8 @@ import (
 	"context"
 	"errors"
 
+	openapi_types "github.com/oapi-codegen/runtime/types"
+
 	"github.com/Kenyan822/physique-analytics/api/gen/openapi"
 	"github.com/Kenyan822/physique-analytics/api/internal/analytics"
 	"github.com/Kenyan822/physique-analytics/api/internal/weekly"
@@ -14,6 +16,29 @@ import (
 // 計算は internal/weekly と共有している。MCP の週次レポート（A-08）と
 // 同じ値を出すため、ここで計算し直さない。
 func (s *Server) GetDailyTargets(ctx context.Context, req openapi.GetDailyTargetsRequestObject) (openapi.GetDailyTargetsResponseObject, error) {
+	out, err := s.dailyTargets(ctx, req.Date, true)
+	var noTarget *noTargetError
+	if errors.As(err, &noTarget) {
+		return targetsValidationFailed("phases", noTarget.Error()), nil
+	}
+	if err != nil {
+		return nil, err
+	}
+
+	return openapi.GetDailyTargets200JSONResponse(out), nil
+}
+
+// noTargetError はフェーズも手動目標も無く、目標を出せないこと。
+type noTargetError struct{ err error }
+
+func (e *noTargetError) Error() string { return e.err.Error() }
+
+// dailyTargets はその日の目標と残量を組み立てる。
+//
+// withAvailable なら、まだ引いていない前日の超過分も添える。**前日を組み立てるときは
+// false にする**（前々日まで辿らない）。
+func (s *Server) dailyTargets(ctx context.Context, date openapi_types.Date, withAvailable bool) (openapi.DailyTargets, error) {
+	req := struct{ Date openapi_types.Date }{date}
 	deps := weekly.Deps{Plan: s.plan, Series: s.series}
 	// nil のポインタを interface に入れると非 nil になり、nil チェックをすり抜ける
 	if s.contests != nil {
@@ -26,7 +51,7 @@ func (s *Server) GetDailyTargets(ctx context.Context, req openapi.GetDailyTarget
 	// **その日の目標。** 現在の目標で計算すると、目標を変える前の日の達成が未達に見える
 	manual, err := s.loadManualTargets(ctx, req.Date.Time)
 	if err != nil {
-		return nil, err
+		return openapi.DailyTargets{}, err
 	}
 
 	sum, err := weekly.Build(ctx, deps, req.Date.Time)
@@ -34,16 +59,16 @@ func (s *Server) GetDailyTargets(ctx context.Context, req openapi.GetDailyTarget
 		// **手動目標があればフェーズが無くても出せる。** いままでここで
 		// 止まっていて、記録を始めた直後に残量が見えなかった（#195）
 		if manual == nil {
-			return targetsValidationFailed("phases", err.Error()), nil
+			return openapi.DailyTargets{}, &noTargetError{err}
 		}
 		sum = weekly.Summary{Note: err.Error()}
 	} else if err != nil {
-		return nil, err
+		return openapi.DailyTargets{}, err
 	}
 
 	meals, err := s.meals.List(ctx, &req.Date, &req.Date)
 	if err != nil {
-		return nil, err
+		return openapi.DailyTargets{}, err
 	}
 
 	out := openapi.DailyTargets{
@@ -107,6 +132,20 @@ func (s *Server) GetDailyTargets(ctx context.Context, req openapi.GetDailyTarget
 	}
 
 	if target != nil {
+		carry, err := s.loadCarryover(ctx, req.Date.Time)
+		if err != nil {
+			return openapi.DailyTargets{}, err
+		}
+		if carry != nil {
+			out.Carryover = carry
+			reduced := subtractFloor(*target, *carry)
+			target = &reduced
+		} else if withAvailable {
+			if out.CarryoverAvailable, err = s.excessOfDayBefore(ctx, req.Date); err != nil {
+				return openapi.DailyTargets{}, err
+			}
+		}
+
 		out.Target = target
 		out.TargetSource = &source
 		remaining := openapi.Macros{
@@ -126,12 +165,12 @@ func (s *Server) GetDailyTargets(ctx context.Context, req openapi.GetDailyTarget
 
 		suggestions, err := s.suggestFoods(ctx, remaining)
 		if err != nil {
-			return nil, err
+			return openapi.DailyTargets{}, err
 		}
 		out.Suggestions = &suggestions
 	}
 
-	return openapi.GetDailyTargets200JSONResponse(out), nil
+	return out, nil
 }
 
 // sumMeals は実績を合計する。

@@ -8,6 +8,7 @@ import (
 	"net/http/httptest"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/google/uuid"
 	openapi_types "github.com/oapi-codegen/runtime/types"
@@ -19,7 +20,9 @@ import (
 
 // stubMeals は handler.MealRepository の差し替え。
 type stubMeals struct {
-	items       []openapi.Meal
+	items []openapi.Meal
+	// byDate があれば、List は from の日の分だけを返す（前日と当日を分けたいテスト用）
+	byDate      map[string][]openapi.Meal
 	suggestions []openapi.MealSuggestion
 	copied      []openapi.Meal
 
@@ -37,7 +40,11 @@ type stubMeals struct {
 	deleteErr error
 }
 
-func (s *stubMeals) List(context.Context, *openapi_types.Date, *openapi_types.Date) ([]openapi.Meal, error) {
+func (s *stubMeals) List(_ context.Context, from, _ *openapi_types.Date) ([]openapi.Meal, error) {
+	if s.byDate != nil && from != nil {
+		return s.byDate[from.Format(time.DateOnly)], nil
+	}
+
 	return s.items, nil
 }
 

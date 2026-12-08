@@ -112,6 +112,16 @@ type MemoRepository interface {
 	Put(ctx context.Context, body string) (openapi.Memo, error)
 }
 
+// CarryoverRepository は目標から引いた前日の超過分へのアクセス（要件 N-10）。
+type CarryoverRepository interface {
+	// On は date に引いた量。引いていなければ nil
+	On(ctx context.Context, date time.Time) (*openapi.Macros, error)
+	// Put は date に引く量を保存する。既にあれば上書き
+	Put(ctx context.Context, date time.Time, m openapi.Macros) error
+	// Delete は date に引いた量を消す。無くてもエラーにしない
+	Delete(ctx context.Context, date time.Time) error
+}
+
 // ManualTargetsRepository は手で決めた摂取目標へのアクセス（要件 N-05）。
 //
 // **nil でもよい。** 未設定なら自動計算（A-02）だけが使われる
@@ -232,6 +242,8 @@ type Server struct {
 	mealDrafts MealDraftRepository
 	// memo も任意。未設定なら空のメモを返し、保存は 422
 	memo MemoRepository
+	// carryovers も任意。未設定なら前日の超過分を引けない（422）
+	carryovers CarryoverRepository
 	// mealConsults も任意。未設定なら残りの PFC からの相談（N-09）だけが使えない
 	mealConsults MealConsultRepository
 	uploader     PhotoUploader
@@ -262,6 +274,13 @@ func (s *Server) WithDays(r DayRepository) *Server {
 // WithManualTargets は手で決めた摂取目標の置き場所を差す（要件 N-05）。
 func (s *Server) WithManualTargets(r ManualTargetsRepository) *Server {
 	s.manualTargets = r
+
+	return s
+}
+
+// WithCarryovers は前日の超過分の置き場所を設定する（要件 N-10）。
+func (s *Server) WithCarryovers(r CarryoverRepository) *Server {
+	s.carryovers = r
 
 	return s
 }
