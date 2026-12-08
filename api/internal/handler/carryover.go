@@ -11,9 +11,12 @@ import (
 	"github.com/Kenyan822/physique-analytics/api/gen/openapi"
 )
 
-// PutTargetCarryover は前日の超過分をその日の目標から引く（要件 N-10）。
+// PutTargetCarryover は前日の超過分をその日の記録に足す（要件 N-10）。
 //
-// **押した時点の値で保存する。** 前日の記録を後から直しても、引いた量は変わらない。
+// **食事の記録としては保存しない。** 実際に食べた量ではないので、記録に混ぜると
+// 摂取量から TDEE を推定する計算（週次レポート）が二重に数える。
+//
+// **押した時点の値で保存する。** 前日の記録を後から直しても、足した量は変わらない。
 // 直したら押し直せばよい（上書きする）。
 func (s *Server) PutTargetCarryover(ctx context.Context, req openapi.PutTargetCarryoverRequestObject) (openapi.PutTargetCarryoverResponseObject, error) {
 	if s.carryovers == nil {
@@ -39,7 +42,7 @@ func (s *Server) PutTargetCarryover(ctx context.Context, req openapi.PutTargetCa
 	return openapi.PutTargetCarryover200JSONResponse(out), nil
 }
 
-// DeleteTargetCarryover は引いた超過分を取り消す。引いていなくても 200。
+// DeleteTargetCarryover は足した超過分を取り消す。足していなくても 200。
 func (s *Server) DeleteTargetCarryover(ctx context.Context, req openapi.DeleteTargetCarryoverRequestObject) (openapi.DeleteTargetCarryoverResponseObject, error) {
 	if s.carryovers != nil {
 		if err := s.carryovers.Delete(ctx, req.Date.Time); err != nil {
@@ -64,7 +67,7 @@ func (s *Server) DeleteTargetCarryover(ctx context.Context, req openapi.DeleteTa
 
 // excessOfDayBefore は date の前日に目標を超えた分を返す。
 //
-// **前日に表示していた目標で比べる**（前日にも超過分を引いていれば、引いたあとの目標）。
+// **前日に表示していた合計で比べる**（前日にも超過分を足していれば、足したあとの合計）。
 // 足りなかった栄養素は 0（不足は持ち越さない。PM の決定 2026-12-08）。
 // 前日に目標が無い、またはどれも超えていなければ nil。
 func (s *Server) excessOfDayBefore(ctx context.Context, date openapi_types.Date) (*openapi.Macros, error) {
@@ -104,13 +107,12 @@ func (s *Server) loadCarryover(ctx context.Context, date time.Time) (*openapi.Ma
 	return s.carryovers.On(ctx, date)
 }
 
-// subtractFloor は目標から超過分を引く。**0 を下回らない**（負の目標は意味を持たない）
-func subtractFloor(t, c openapi.Macros) openapi.Macros {
+func addMacros(a, b openapi.Macros) openapi.Macros {
 	return openapi.Macros{
-		Kcal:     max(t.Kcal-c.Kcal, 0),
-		ProteinG: max(t.ProteinG-c.ProteinG, 0),
-		FatG:     max(t.FatG-c.FatG, 0),
-		CarbG:    max(t.CarbG-c.CarbG, 0),
+		Kcal:     a.Kcal + b.Kcal,
+		ProteinG: a.ProteinG + b.ProteinG,
+		FatG:     a.FatG + b.FatG,
+		CarbG:    a.CarbG + b.CarbG,
 	}
 }
 

@@ -869,26 +869,28 @@ export interface paths {
             query?: never;
             header?: never;
             path: {
-                /** @description 引く先の日。JST の日付（ADR-0013） */
+                /** @description 足す先の日。JST の日付（ADR-0013） */
                 date: string;
             };
             cookie?: never;
         };
         get?: never;
         /**
-         * 前日の超過分をこの日の目標から引く（要件 N-10）
-         * @description 前日の目標を超えて食べた分（栄養素ごとに 実績 − 目標 の正の部分）を、
-         *     **押した時点の値で**保存し、この日の目標から引く。もう一度送ると計算し直して上書きする。
+         * 前日の超過分をこの日の記録に足す（要件 N-10）
+         * @description 前日の目標を超えて食べた分（栄養素ごとに 合計 − 目標 の正の部分）を、
+         *     **押した時点の値で**保存し、この日の合計（`consumed`）に足す。目標は変えない。
+         *     もう一度送ると計算し直して上書きする。
          *
-         *     **食事の記録は変えない。** 記録として足すと TDEE の推定と分析が二重に数える。
-         *     **自動では引かない**（利用者がボタンで決める。PM の決定 2026-12-08）。
+         *     **食事の記録（meals）としては保存しない。** 実際に食べた量ではないので、
+         *     meals に入れると TDEE の推定と分析が二重に数える。
+         *     **自動では足さない**（利用者がボタンで決める。PM の決定 2026-12-08）。
          *     不足分は持ち越さない。
          */
         put: operations["putTargetCarryover"];
         post?: never;
         /**
-         * 引いた超過分を取り消す
-         * @description 引いていなくても 200（何度送っても同じ）。
+         * 足した超過分を取り消す
+         * @description 足していなくても 200（何度送っても同じ）。
          */
         delete: operations["deleteTargetCarryover"];
         options?: never;
@@ -1821,7 +1823,7 @@ export interface components {
             tdeeKcal?: number | null;
             /**
              * @description 摂取目標。TDEE を推定できず手動目標も無ければ null。
-             *     **前日の超過分を引いていれば、引いたあとの値**（`carryover` が内訳）
+             *     前日の超過分を足しても変わらない（足すのは `consumed` の側）
              */
             target?: components["schemas"]["Macros"] | null;
             /**
@@ -1830,26 +1832,29 @@ export interface components {
              * @enum {string|null}
              */
             targetSource?: "manual" | "computed" | null;
-            /** @description この日の目標から引いた前日の超過分（要件 N-10）。引いていなければ null */
+            /**
+             * @description この日の記録に足した前日の超過分（要件 N-10）。`consumed` に含まれている。
+             *     足していなければ null
+             */
             carryover?: components["schemas"]["Macros"] | null;
             /**
-             * @description まだ引いていない前日の超過分。**引けるときだけ**値がある
-             *     （前日に目標があり、どれかの栄養素が超えていて、この日にまだ引いていない）。
-             *     クライアントはこれがあるときだけ引くボタンを出す
+             * @description まだ足していない前日の超過分。**足せるときだけ**値がある
+             *     （前日に目標があり、どれかの栄養素が超えていて、この日にまだ足していない）。
+             *     クライアントはこれがあるときだけ足すボタンを出す
              */
             carryoverAvailable?: components["schemas"]["Macros"] | null;
+            /** @description その日の記録の合計。**前日の超過分を足していれば、それも含む**（`carryover`） */
             consumed: components["schemas"]["Macros"];
-            /** @description 目標 − 実績。target が無ければ null */
+            /** @description 目標 − 合計。target が無ければ null */
             remaining?: components["schemas"]["Macros"] | null;
             /** @description 次の大会と必要ペース（要件 A-10） */
             contest?: components["schemas"]["ContestCountdown"] | null;
             /**
              * @description 摂取が下限（体重×24kcal）に達しているか（要件 A-03）。
-             *     **前日の超過分を引く前の自動計算の目標で判定する**（計画の目標が下限に当たっているかを見るもの。
-             *     引いた日は一時的に下回ることがある）
+             *     自動計算の目標で判定する（計画の目標が下限に当たっているかを見るもの）
              */
             intakeFloorHit?: boolean;
-            /** @description 炭水化物の目標が下限を割っているか（要件 A-03）。`intakeFloorHit` と同じく、引く前の目標で判定する */
+            /** @description 炭水化物の目標が下限を割っているか（要件 A-03）。`intakeFloorHit` と同じく、自動計算の目標で判定する */
             carbBelowFloor?: boolean;
             /**
              * @description 残量を埋める食品の候補（要件 N-07）。**履歴から作る**ので、
@@ -4003,14 +4008,14 @@ export interface operations {
             query?: never;
             header?: never;
             path: {
-                /** @description 引く先の日。JST の日付（ADR-0013） */
+                /** @description 足す先の日。JST の日付（ADR-0013） */
                 date: string;
             };
             cookie?: never;
         };
         requestBody?: never;
         responses: {
-            /** @description 引いたあとのその日の目標と残量 */
+            /** @description 足したあとのその日の目標と残量 */
             200: {
                 headers: {
                     [name: string]: unknown;
@@ -4028,7 +4033,7 @@ export interface operations {
             query?: never;
             header?: never;
             path: {
-                /** @description 引く先の日。JST の日付（ADR-0013） */
+                /** @description 足す先の日。JST の日付（ADR-0013） */
                 date: string;
             };
             cookie?: never;

@@ -11,7 +11,7 @@ import (
 	"github.com/Kenyan822/physique-analytics/api/gen/openapi"
 )
 
-// Carryover は目標から引いた前日の超過分（要件 N-10 / #427）へのアクセス。
+// Carryover は記録に足した前日の超過分（要件 N-10 / #427）へのアクセス。
 type Carryover struct {
 	db DBTX
 }
@@ -21,7 +21,7 @@ func NewCarryover(db DBTX) *Carryover {
 	return &Carryover{db: db}
 }
 
-// On は date に引いた量を返す。引いていなければ nil。
+// On は date に足した量を返す。足していなければ nil。
 func (r *Carryover) On(ctx context.Context, date time.Time) (*openapi.Macros, error) {
 	const q = `select kcal, protein_g, fat_g, carb_g from target_carryovers where date = $1::date`
 
@@ -38,7 +38,7 @@ func (r *Carryover) On(ctx context.Context, date time.Time) (*openapi.Macros, er
 	return &m, nil
 }
 
-// Put は date に引く量を保存する。既にあれば上書き。
+// Put は date に足す量を保存する。既にあれば上書き。
 func (r *Carryover) Put(ctx context.Context, date time.Time, m openapi.Macros) error {
 	const q = `
 		insert into target_carryovers (date, kcal, protein_g, fat_g, carb_g)
@@ -54,7 +54,7 @@ func (r *Carryover) Put(ctx context.Context, date time.Time, m openapi.Macros) e
 	return nil
 }
 
-// Delete は date に引いた量を消す。無くてもエラーにしない。
+// Delete は date に足した量を消す。無くてもエラーにしない。
 func (r *Carryover) Delete(ctx context.Context, date time.Time) error {
 	if _, err := r.db.Exec(ctx, `delete from target_carryovers where date = $1::date`, date.Format(time.DateOnly)); err != nil {
 		return fmt.Errorf("前日の超過分を消せない: %w", err)

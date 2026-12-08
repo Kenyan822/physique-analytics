@@ -702,17 +702,20 @@ type DailyMetricsInput struct {
 
 // DailyTargets defines model for DailyTargets.
 type DailyTargets struct {
-	// CarbBelowFloor 炭水化物の目標が下限を割っているか（要件 A-03）。`intakeFloorHit` と同じく、引く前の目標で判定する
+	// CarbBelowFloor 炭水化物の目標が下限を割っているか（要件 A-03）。`intakeFloorHit` と同じく、自動計算の目標で判定する
 	CarbBelowFloor *bool `json:"carbBelowFloor,omitempty"`
 
-	// Carryover この日の目標から引いた前日の超過分（要件 N-10）。引いていなければ null
+	// Carryover この日の記録に足した前日の超過分（要件 N-10）。`consumed` に含まれている。
+	// 足していなければ null
 	Carryover *Macros `json:"carryover,omitempty"`
 
-	// CarryoverAvailable まだ引いていない前日の超過分。**引けるときだけ**値がある
-	// （前日に目標があり、どれかの栄養素が超えていて、この日にまだ引いていない）。
-	// クライアントはこれがあるときだけ引くボタンを出す
+	// CarryoverAvailable まだ足していない前日の超過分。**足せるときだけ**値がある
+	// （前日に目標があり、どれかの栄養素が超えていて、この日にまだ足していない）。
+	// クライアントはこれがあるときだけ足すボタンを出す
 	CarryoverAvailable *Macros `json:"carryoverAvailable,omitempty"`
-	Consumed           Macros  `json:"consumed"`
+
+	// Consumed その日の記録の合計。**前日の超過分を足していれば、それも含む**（`carryover`）
+	Consumed Macros `json:"consumed"`
 
 	// Contest 次の大会と必要ペース（要件 A-10）
 	Contest       *ContestCountdown  `json:"contest,omitempty"`
@@ -720,13 +723,12 @@ type DailyTargets struct {
 	GoalKgPerWeek *float32           `json:"goalKgPerWeek,omitempty"`
 
 	// IntakeFloorHit 摂取が下限（体重×24kcal）に達しているか（要件 A-03）。
-	// **前日の超過分を引く前の自動計算の目標で判定する**（計画の目標が下限に当たっているかを見るもの。
-	// 引いた日は一時的に下回ることがある）
+	// 自動計算の目標で判定する（計画の目標が下限に当たっているかを見るもの）
 	IntakeFloorHit *bool   `json:"intakeFloorHit,omitempty"`
 	Note           *string `json:"note,omitempty"`
 	Phase          *string `json:"phase,omitempty"`
 
-	// Remaining 目標 − 実績。target が無ければ null
+	// Remaining 目標 − 合計。target が無ければ null
 	Remaining *Macros `json:"remaining,omitempty"`
 
 	// Suggestions 残量を埋める食品の候補（要件 N-07）。**履歴から作る**ので、
@@ -734,7 +736,7 @@ type DailyTargets struct {
 	Suggestions *[]FoodSuggestion `json:"suggestions,omitempty"`
 
 	// Target 摂取目標。TDEE を推定できず手動目標も無ければ null。
-	// **前日の超過分を引いていれば、引いたあとの値**（`carryover` が内訳）
+	// 前日の超過分を足しても変わらない（足すのは `consumed` の側）
 	Target *Macros `json:"target,omitempty"`
 
 	// TargetSource `target` がどこから来たか。**手動値が自動計算を黙って上書きしていると、
@@ -2203,10 +2205,10 @@ type ServerInterface interface {
 	// GetDailyTargets その日の摂取目標と残量
 	// (GET /v1/targets/{date})
 	GetDailyTargets(w http.ResponseWriter, r *http.Request, date openapi_types.Date)
-	// DeleteTargetCarryover 引いた超過分を取り消す
+	// DeleteTargetCarryover 足した超過分を取り消す
 	// (DELETE /v1/targets/{date}/carryover)
 	DeleteTargetCarryover(w http.ResponseWriter, r *http.Request, date openapi_types.Date)
-	// PutTargetCarryover 前日の超過分をこの日の目標から引く（要件 N-10）
+	// PutTargetCarryover 前日の超過分をこの日の記録に足す（要件 N-10）
 	// (PUT /v1/targets/{date}/carryover)
 	PutTargetCarryover(w http.ResponseWriter, r *http.Request, date openapi_types.Date)
 	// ListTemplates テンプレートの一覧
@@ -9536,10 +9538,10 @@ type StrictServerInterface interface {
 	// GetDailyTargets その日の摂取目標と残量
 	// (GET /v1/targets/{date})
 	GetDailyTargets(ctx context.Context, request GetDailyTargetsRequestObject) (GetDailyTargetsResponseObject, error)
-	// DeleteTargetCarryover 引いた超過分を取り消す
+	// DeleteTargetCarryover 足した超過分を取り消す
 	// (DELETE /v1/targets/{date}/carryover)
 	DeleteTargetCarryover(ctx context.Context, request DeleteTargetCarryoverRequestObject) (DeleteTargetCarryoverResponseObject, error)
-	// PutTargetCarryover 前日の超過分をこの日の目標から引く（要件 N-10）
+	// PutTargetCarryover 前日の超過分をこの日の記録に足す（要件 N-10）
 	// (PUT /v1/targets/{date}/carryover)
 	PutTargetCarryover(ctx context.Context, request PutTargetCarryoverRequestObject) (PutTargetCarryoverResponseObject, error)
 	// ListTemplates テンプレートの一覧
