@@ -702,7 +702,7 @@ type DailyMetricsInput struct {
 
 // DailyTargets defines model for DailyTargets.
 type DailyTargets struct {
-	// CarbBelowFloor 炭水化物の目標が下限を割っているか（要件 A-03）
+	// CarbBelowFloor 炭水化物の目標が下限を割っているか（要件 A-03）。`intakeFloorHit` と同じく、引く前の目標で判定する
 	CarbBelowFloor *bool `json:"carbBelowFloor,omitempty"`
 
 	// Carryover この日の目標から引いた前日の超過分（要件 N-10）。引いていなければ null
@@ -719,7 +719,9 @@ type DailyTargets struct {
 	Date          openapi_types.Date `json:"date"`
 	GoalKgPerWeek *float32           `json:"goalKgPerWeek,omitempty"`
 
-	// IntakeFloorHit 摂取が下限（体重×24kcal）に達しているか（要件 A-03）
+	// IntakeFloorHit 摂取が下限（体重×24kcal）に達しているか（要件 A-03）。
+	// **前日の超過分を引く前の自動計算の目標で判定する**（計画の目標が下限に当たっているかを見るもの。
+	// 引いた日は一時的に下回ることがある）
 	IntakeFloorHit *bool   `json:"intakeFloorHit,omitempty"`
 	Note           *string `json:"note,omitempty"`
 	Phase          *string `json:"phase,omitempty"`

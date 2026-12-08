@@ -213,3 +213,27 @@ func TestPutTargetCarryover_目標は0を下回らない(t *testing.T) {
 		t.Errorf("target = %+v, want C0・0kcal", got.Target)
 	}
 }
+
+func TestGetDailyTargets_目標が出せない日も引いた量は返す(t *testing.T) {
+	t.Parallel()
+
+	// フェーズはあるが記録が足りず TDEE を推定できない → target は null。
+	// 引いた行は残っているので、**引いていないように見せない**
+	store := &stubCarryovers{byDate: map[string]openapi.Macros{"2026-10-31": {Kcal: 360}}}
+	srv := handler.New(stubPinger{}, &stubExercises{}, &stubWorkouts{},
+		&stubTemplates{}, &stubSync{}, &stubTransfer{}, &stubBody{}, &stubMeals{},
+		&stubPlan{plan: planWithPhase()}, &stubSeries{points: series(5, "2026-10-31", 75, 2100)},
+		&stubMealSets{}, &stubContests{}, &stubBlood{}, &stubPhotos{}, &stubBlobs{})
+	rec := postJSON(t, handler.NewRouter(srv.WithCarryovers(store)), http.MethodGet, "/v1/targets/2026-10-31", nil)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("status = %d, body = %s", rec.Code, rec.Body)
+	}
+
+	got := decodeTargets(t, rec.Body.Bytes())
+	if got.Target != nil {
+		t.Fatalf("前提: target = %+v, want null", got.Target)
+	}
+	if got.Carryover == nil || got.Carryover.Kcal != 360 {
+		t.Errorf("carryover = %+v, want 360kcal", got.Carryover)
+	}
+}

@@ -1843,9 +1843,13 @@ export interface components {
             remaining?: components["schemas"]["Macros"] | null;
             /** @description 次の大会と必要ペース（要件 A-10） */
             contest?: components["schemas"]["ContestCountdown"] | null;
-            /** @description 摂取が下限（体重×24kcal）に達しているか（要件 A-03） */
+            /**
+             * @description 摂取が下限（体重×24kcal）に達しているか（要件 A-03）。
+             *     **前日の超過分を引く前の自動計算の目標で判定する**（計画の目標が下限に当たっているかを見るもの。
+             *     引いた日は一時的に下回ることがある）
+             */
             intakeFloorHit?: boolean;
-            /** @description 炭水化物の目標が下限を割っているか（要件 A-03） */
+            /** @description 炭水化物の目標が下限を割っているか（要件 A-03）。`intakeFloorHit` と同じく、引く前の目標で判定する */
             carbBelowFloor?: boolean;
             /**
              * @description 残量を埋める食品の候補（要件 N-07）。**履歴から作る**ので、

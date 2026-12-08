@@ -131,13 +131,16 @@ func (s *Server) dailyTargets(ctx context.Context, date openapi_types.Date, with
 		}
 	}
 
+	// **目標が出せない日も、引いた量は返す。** 行は残っているので、
+	// 目標が出せるようになれば引いた状態に戻る。引いていないように見せない
+	carry, err := s.loadCarryover(ctx, req.Date.Time)
+	if err != nil {
+		return openapi.DailyTargets{}, err
+	}
+	out.Carryover = carry
+
 	if target != nil {
-		carry, err := s.loadCarryover(ctx, req.Date.Time)
-		if err != nil {
-			return openapi.DailyTargets{}, err
-		}
 		if carry != nil {
-			out.Carryover = carry
 			reduced := subtractFloor(*target, *carry)
 			target = &reduced
 		} else if withAvailable {

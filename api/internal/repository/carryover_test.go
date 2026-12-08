@@ -34,8 +34,8 @@ func TestCarryover_保存して読み戻し消す(t *testing.T) {
 		t.Fatalf("On = %+v, %v。want %+v", got, err, want)
 	}
 	// 他の日には効かない
-	if other, _ := repo.On(ctx, day.AddDate(0, 0, 1)); other != nil {
-		t.Errorf("翌日 = %+v, want nil", other)
+	if other, err := repo.On(ctx, day.AddDate(0, 0, 1)); err != nil || other != nil {
+		t.Errorf("翌日 = %+v, %v。want nil", other, err)
 	}
 
 	if err := repo.Delete(ctx, day); err != nil {
@@ -45,8 +45,8 @@ func TestCarryover_保存して読み戻し消す(t *testing.T) {
 	if err := repo.Delete(ctx, day); err != nil {
 		t.Fatalf("2 回目の Delete: %v", err)
 	}
-	if got, _ := repo.On(ctx, day); got != nil {
-		t.Errorf("消したあと = %+v", got)
+	if got, err := repo.On(ctx, day); err != nil || got != nil {
+		t.Errorf("消したあと = %+v, %v。want nil", got, err)
 	}
 }
 
