@@ -91,7 +91,7 @@ func TestGetDailyTargets_前日の超過を引けると知らせる(t *testing.T
 	}
 }
 
-func TestPutTargetCarryover_目標と残りから引く(t *testing.T) {
+func TestPutTargetCarryover_記録に足す(t *testing.T) {
 	t.Parallel()
 
 	store := &stubCarryovers{}
@@ -110,17 +110,17 @@ func TestPutTargetCarryover_目標と残りから引く(t *testing.T) {
 		t.Errorf("carryover = %+v, want %+v", got.Carryover, want)
 	}
 	if got.CarryoverAvailable != nil {
-		t.Errorf("引いたあとは carryoverAvailable = null。got %+v", got.CarryoverAvailable)
+		t.Errorf("足したあとは carryoverAvailable = null。got %+v", got.CarryoverAvailable)
 	}
-	if want := (openapi.Macros{Kcal: 1780, ProteinG: 140, FatG: 40, CarbG: 250}); got.Target == nil || *got.Target != want {
+	// **目標は変えない。** 超過分は記録の側に足す
+	if want := (openapi.Macros{Kcal: 2140, ProteinG: 150, FatG: 60, CarbG: 250}); got.Target == nil || *got.Target != want {
 		t.Errorf("target = %+v, want %+v", got.Target, want)
 	}
 	if want := (openapi.Macros{Kcal: 1280, ProteinG: 100, FatG: 30, CarbG: 190}); got.Remaining == nil || *got.Remaining != want {
 		t.Errorf("remaining = %+v, want %+v", got.Remaining, want)
 	}
-	// 記録は変えない
-	if got.Consumed.Kcal != 500 {
-		t.Errorf("consumed.kcal = %v, want 500", got.Consumed.Kcal)
+	if want := (openapi.Macros{Kcal: 860, ProteinG: 50, FatG: 30, CarbG: 60}); got.Consumed != want {
+		t.Errorf("consumed = %+v, want %+v", got.Consumed, want)
 	}
 }
 
@@ -181,11 +181,11 @@ func TestDeleteTargetCarryover_取り消すと目標が戻る(t *testing.T) {
 	}
 }
 
-func TestGetDailyTargets_引いた分は前日の目標として使う(t *testing.T) {
+func TestGetDailyTargets_足した分は前日の合計に含める(t *testing.T) {
 	t.Parallel()
 
-	// 前日に 1000kcal 引いていて目標 1140kcal、2500kcal 食べた → 超過は 1360kcal。
-	// **前日に表示していた目標**で比べる
+	// 前日に 1000kcal 足していて合計 3500kcal、目標 2140kcal → 超過は 1360kcal。
+	// **前日に表示していた合計**で比べる
 	store := &stubCarryovers{byDate: map[string]openapi.Macros{
 		"2026-12-07": {Kcal: 1000},
 	}}
@@ -198,27 +198,32 @@ func TestGetDailyTargets_引いた分は前日の目標として使う(t *testin
 	}
 }
 
-func TestPutTargetCarryover_目標は0を下回らない(t *testing.T) {
+func TestPutTargetCarryover_超過が大きいと残りは負になる(t *testing.T) {
 	t.Parallel()
 
-	// 前日に 5000kcal・C800 食べても、目標がマイナスにはならない
+	// 前日に 5000kcal・C800 食べた → 超過 2860kcal・C550。
+	// 目標は変えず、**残りは 0 で止めない**（あとどれだけ削るかが分からなくなる）
 	meals := &stubMeals{byDate: map[string][]openapi.Meal{
 		"2026-12-07": {{Name: ptr("a"), Kcal: ptr32i(5000), ProteinG: ptr32(150), FatG: ptr32(60), CarbG: ptr32(800)}},
+		"2026-12-08": overYesterday().byDate["2026-12-08"],
 	}}
 	rec := postJSON(t, carryServer(&stubManualTargets{current: carryTarget}, &stubCarryovers{}, meals),
 		http.MethodPut, "/v1/targets/2026-12-08/carryover", nil)
 
 	got := decodeTargets(t, rec.Body.Bytes())
-	if got.Target == nil || got.Target.CarbG != 0 || got.Target.Kcal != 0 {
-		t.Errorf("target = %+v, want C0・0kcal", got.Target)
+	if got.Target == nil || got.Target.Kcal != 2140 {
+		t.Errorf("target = %+v, want 2140kcal のまま", got.Target)
+	}
+	if got.Remaining == nil || got.Remaining.Kcal != -1220 || got.Remaining.CarbG != -360 {
+		t.Errorf("remaining = %+v, want -1220kcal・C-360", got.Remaining)
 	}
 }
 
-func TestGetDailyTargets_目標が出せない日も引いた量は返す(t *testing.T) {
+func TestGetDailyTargets_目標が出せない日も足した量は返す(t *testing.T) {
 	t.Parallel()
 
 	// フェーズはあるが記録が足りず TDEE を推定できない → target は null。
-	// 引いた行は残っているので、**引いていないように見せない**
+	// 足した行は残っているので、**足していないように見せない**
 	store := &stubCarryovers{byDate: map[string]openapi.Macros{"2026-10-31": {Kcal: 360}}}
 	srv := handler.New(stubPinger{}, &stubExercises{}, &stubWorkouts{},
 		&stubTemplates{}, &stubSync{}, &stubTransfer{}, &stubBody{}, &stubMeals{},
@@ -235,5 +240,8 @@ func TestGetDailyTargets_目標が出せない日も引いた量は返す(t *tes
 	}
 	if got.Carryover == nil || got.Carryover.Kcal != 360 {
 		t.Errorf("carryover = %+v, want 360kcal", got.Carryover)
+	}
+	if got.Consumed.Kcal != 360 {
+		t.Errorf("consumed.kcal = %v, want 360（足した分）", got.Consumed.Kcal)
 	}
 }

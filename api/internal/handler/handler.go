@@ -112,13 +112,13 @@ type MemoRepository interface {
 	Put(ctx context.Context, body string) (openapi.Memo, error)
 }
 
-// CarryoverRepository は目標から引いた前日の超過分へのアクセス（要件 N-10）。
+// CarryoverRepository は記録に足した前日の超過分へのアクセス（要件 N-10）。
 type CarryoverRepository interface {
-	// On は date に引いた量。引いていなければ nil
+	// On は date に足した量。足していなければ nil
 	On(ctx context.Context, date time.Time) (*openapi.Macros, error)
-	// Put は date に引く量を保存する。既にあれば上書き
+	// Put は date に足す量を保存する。既にあれば上書き
 	Put(ctx context.Context, date time.Time, m openapi.Macros) error
-	// Delete は date に引いた量を消す。無くてもエラーにしない
+	// Delete は date に足した量を消す。無くてもエラーにしない
 	Delete(ctx context.Context, date time.Time) error
 }
 

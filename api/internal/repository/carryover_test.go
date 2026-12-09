@@ -17,7 +17,7 @@ func TestCarryover_保存して読み戻し消す(t *testing.T) {
 
 	got, err := repo.On(ctx, day)
 	if err != nil || got != nil {
-		t.Fatalf("引く前 = %+v, %v。want nil", got, err)
+		t.Fatalf("足す前 = %+v, %v。want nil", got, err)
 	}
 
 	if err := repo.Put(ctx, day, openapi.Macros{Kcal: 100, ProteinG: 1}); err != nil {

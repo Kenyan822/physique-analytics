@@ -131,19 +131,19 @@ func (s *Server) dailyTargets(ctx context.Context, date openapi_types.Date, with
 		}
 	}
 
-	// **目標が出せない日も、引いた量は返す。** 行は残っているので、
-	// 目標が出せるようになれば引いた状態に戻る。引いていないように見せない
+	// **前日の超過分は記録の側に足す**（要件 N-10）。目標は変えない。
+	// 目標が出せない日も足す —— 足したのに足していないように見せない
 	carry, err := s.loadCarryover(ctx, req.Date.Time)
 	if err != nil {
 		return openapi.DailyTargets{}, err
 	}
 	out.Carryover = carry
+	if carry != nil {
+		out.Consumed = addMacros(out.Consumed, *carry)
+	}
 
 	if target != nil {
-		if carry != nil {
-			reduced := subtractFloor(*target, *carry)
-			target = &reduced
-		} else if withAvailable {
+		if carry == nil && withAvailable {
 			if out.CarryoverAvailable, err = s.excessOfDayBefore(ctx, req.Date); err != nil {
 				return openapi.DailyTargets{}, err
 			}
