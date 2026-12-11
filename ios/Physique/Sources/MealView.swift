@@ -153,6 +153,8 @@ struct MealView: View {
             .task { await drafts.refresh() }
             .onChange(of: scenePhase) { _, phase in
                 guard phase == .active else { return }
+                // 日付が変わっていれば .task(id: model.date) が読み直す
+                model.refreshToday()
                 Task { await drafts.refresh() }
             }
         }

@@ -202,6 +202,43 @@ struct MealDateTests {
     func label() {
         #expect(model(date: "2026-09-19").dateLabel == JST.displayString(from: "2026-09-19"))
     }
+
+    @Test("**日をまたいで戻ってきたら、今日を開き直す**")
+    func rollsOverToNewDay() {
+        // アプリを閉じずに翌日になっても、前の日のまま記録していた
+        let m = model(date: "2026-09-19")
+        m.refreshToday("2026-09-20")
+
+        #expect(m.date == "2026-09-20")
+        #expect(!m.canGoNext)
+    }
+
+    @Test("過去の日を見ていたら、その日のまま。ただし翌日には進めるようになる")
+    func keepsPastDay() {
+        let m = model(date: "2026-09-17")
+        m.refreshToday("2026-09-20")
+
+        #expect(m.date == "2026-09-17")
+        m.goTo("2026-09-30")
+        #expect(m.date == "2026-09-20")
+    }
+
+    @Test("日をまたいだら、開いていた行の編集は終わる")
+    func endsEditingOnRollover() {
+        let m = model(date: "2026-09-19")
+        m.beginEditing(Meal(id: UUID(), date: "2026-09-19", name: "鶏むね", kcal: 330))
+        m.refreshToday("2026-09-20")
+
+        #expect(m.editingID == nil)
+    }
+
+    @Test("同じ日なら何もしない")
+    func sameDay() {
+        let m = model(date: "2026-09-19")
+        m.refreshToday("2026-09-19")
+
+        #expect(m.date == "2026-09-19")
+    }
 }
 
 @Suite("記録を直す")

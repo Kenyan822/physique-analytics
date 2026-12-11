@@ -88,7 +88,7 @@ final class MealModel {
     /// 表示している日。**前日・翌日に移動できる**（#193）
     private(set) var date: String
     /// 「今日」。これより先には進めない。テストで固定するため引数にする
-    private let today: String
+    private var today: String
     private let api: APIClient
 
     var totals: MealTotals { MealTotals(of: meals) }
@@ -531,6 +531,16 @@ final class MealModel {
         move(to: min(newDate, today))
     }
 
+    /// 日をまたいだかを見直す。**アプリは閉じずに翌日も開かれる**ので、
+    /// 起動時に決めた今日のままだと、前の日に記録してしまう。
+    /// 今日を見ていたなら新しい今日へ移る。過去の日を見ていたらその日のまま
+    func refreshToday(_ now: String = JST.dateString()) {
+        guard now != today else { return }
+        let wasToday = date == today
+        today = now
+        if wasToday { move(to: now) }
+    }
+
     private func move(to newDate: String) {
         guard newDate != date else { return }
         date = newDate
@@ -538,6 +548,8 @@ final class MealModel {
         meals = []
         target = nil
         targetsMessage = nil
+        // 開いていた行は前の日のもの。残すと編集欄が消えたまま編集中の扱いになる
+        cancelEditing()
     }
 
     func load() async {
@@ -654,9 +666,11 @@ final class MealModel {
 
         do {
             // **時刻はここで決める。** 記録ボタンを押した時刻が「食べた時刻」
+            let sentDate = date
             let created = try await api.createMeal(
-                draft.toInput(date: date, at: JST.timeString()))
-            meals.append(created)
+                draft.toInput(date: sentDate, at: JST.timeString()))
+            // 送っている間に日が変わったら、新しい日の一覧には足さない（保存は送った日に入っている）
+            if sentDate == date { meals.append(created) }
             // 記録したら、それ以前のリセットは取り消せない
             undoableDraft = nil
             // 続けて入れられるよう空に戻す。区分は据え置き
@@ -732,9 +746,10 @@ final class MealModel {
         defer { isWorking = false }
 
         do {
+            let sentDate = date
             let created = try await api.createMeal(MealInput(
-                date: date, at: JST.timeString(), kcal: kcal, source: .rough))
-            meals.append(created)
+                date: sentDate, at: JST.timeString(), kcal: kcal, source: .rough))
+            if sentDate == date { meals.append(created) }
             roughDrinks = 0
             roughMealSize = .none
             roughKcal = "0"
