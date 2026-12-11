@@ -88,7 +88,7 @@ final class MealModel {
     /// 表示している日。**前日・翌日に移動できる**（#193）
     private(set) var date: String
     /// 「今日」。これより先には進めない。テストで固定するため引数にする
-    private let today: String
+    private var today: String
     private let api: APIClient
 
     var totals: MealTotals { MealTotals(of: meals) }
@@ -529,6 +529,16 @@ final class MealModel {
     /// 日付を選び直す。未来を選んだら今日に丸める
     func goTo(_ newDate: String) {
         move(to: min(newDate, today))
+    }
+
+    /// 日をまたいだかを見直す。**アプリは閉じずに翌日も開かれる**ので、
+    /// 起動時に決めた今日のままだと、前の日に記録してしまう。
+    /// 今日を見ていたなら新しい今日へ移る。過去の日を見ていたらその日のまま
+    func refreshToday(_ now: String = JST.dateString()) {
+        guard now != today else { return }
+        let wasToday = date == today
+        today = now
+        if wasToday { move(to: now) }
     }
 
     private func move(to newDate: String) {
