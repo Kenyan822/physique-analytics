@@ -548,6 +548,8 @@ final class MealModel {
         meals = []
         target = nil
         targetsMessage = nil
+        // 開いていた行は前の日のもの。残すと編集欄が消えたまま編集中の扱いになる
+        cancelEditing()
     }
 
     func load() async {
@@ -664,9 +666,11 @@ final class MealModel {
 
         do {
             // **時刻はここで決める。** 記録ボタンを押した時刻が「食べた時刻」
+            let sentDate = date
             let created = try await api.createMeal(
-                draft.toInput(date: date, at: JST.timeString()))
-            meals.append(created)
+                draft.toInput(date: sentDate, at: JST.timeString()))
+            // 送っている間に日が変わったら、新しい日の一覧には足さない（保存は送った日に入っている）
+            if sentDate == date { meals.append(created) }
             // 記録したら、それ以前のリセットは取り消せない
             undoableDraft = nil
             // 続けて入れられるよう空に戻す。区分は据え置き
@@ -742,9 +746,10 @@ final class MealModel {
         defer { isWorking = false }
 
         do {
+            let sentDate = date
             let created = try await api.createMeal(MealInput(
-                date: date, at: JST.timeString(), kcal: kcal, source: .rough))
-            meals.append(created)
+                date: sentDate, at: JST.timeString(), kcal: kcal, source: .rough))
+            if sentDate == date { meals.append(created) }
             roughDrinks = 0
             roughMealSize = .none
             roughKcal = "0"

@@ -223,6 +223,15 @@ struct MealDateTests {
         #expect(m.date == "2026-09-20")
     }
 
+    @Test("日をまたいだら、開いていた行の編集は終わる")
+    func endsEditingOnRollover() {
+        let m = model(date: "2026-09-19")
+        m.beginEditing(Meal(id: UUID(), date: "2026-09-19", name: "鶏むね", kcal: 330))
+        m.refreshToday("2026-09-20")
+
+        #expect(m.editingID == nil)
+    }
+
     @Test("同じ日なら何もしない")
     func sameDay() {
         let m = model(date: "2026-09-19")
