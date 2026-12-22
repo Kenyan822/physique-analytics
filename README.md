@@ -40,6 +40,7 @@ flowchart TD
     IOS <-->|Sessions| Auth
     Web <-->|Server-side REST and JWT| API
     IOS <-->|REST logging and sync| API
+    API -->|Keys for JWT checks| Auth
     API -->|Calls| Analytics
     API <-->|Records and plan settings| Pool
     Pool <--> DB

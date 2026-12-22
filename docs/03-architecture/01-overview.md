@@ -6,6 +6,10 @@
 
 README の構成図は [SVG 原本](../images/architecture.svg) を編集し、リポジトリルートで `rsvg-convert --width 1920 --output docs/images/architecture.png docs/images/architecture.svg` を実行して PNG を再生成する。
 
+ブランド図形は Simple Icons（プロジェクトは CC0-1.0）、汎用アイコンは Tabler Icons（MIT）から使用。[Simple Icons](https://github.com/simple-icons/simple-icons/tree/2c1ac9895a34a553093d2f814429006076b00832)、[Tabler Icons](https://github.com/tabler/tabler-icons/tree/v3.58.0)
+
+Cloud Run には Google Cloud が技術資料向けに配布する公式アイコンを使用。商標は各権利者に帰属する。[Google Cloud Icon Library](https://cloud.google.com/icons)
+
 ```
 ┌──────────────────┐      ┌──────────────────┐
 │   iOS (Swift)    │      │   Web (Next.js)  │
