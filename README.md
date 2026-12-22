@@ -16,6 +16,11 @@ The Web app is shown with four weeks of fictional training, meal, and body-compo
 
 ## Architecture
 
+![System architecture showing Web and iOS clients, Supabase Auth, the Go API and shared analytics, data storage, and local MCP tooling](docs/images/architecture.svg)
+
+<details>
+<summary>Mermaid source</summary>
+
 ```mermaid
 flowchart TD
     Browser["Browser"]
@@ -43,6 +48,8 @@ flowchart TD
     MCP -->|Calls| Analytics
     MCP <-->|Direct SQL| DB
 ```
+
+</details>
 
 Web and iOS queue workout entries during network interruptions and send them after reconnecting. The Go API verifies Supabase JWTs against an account allowlist and issues short-lived URLs for photos in R2. The API uses the shared analytics package for estimated one-rep max and monthly targets. [Architecture](docs/03-architecture/01-overview.md) · [Infrastructure](docs/03-architecture/03-infrastructure.md)
 

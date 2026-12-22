@@ -1,0 +1,148 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1600" height="900" viewBox="0 0 1600 900" role="img" aria-labelledby="title description">
+  <title id="title">physique-analytics system architecture</title>
+  <desc id="description">The browser loads pages and submits forms to Next.js on Vercel. The Web and iOS apps use Supabase Auth for sessions and call the Go REST API on Google Cloud Run. The API uses shared Go analytics and connects to PostgreSQL 17 through Supabase's Supavisor transaction pool. The browser reads optional photos from Cloudflare R2 using signed URLs. Claude Code communicates with a local Go MCP server over stdio. The MCP server uses the same analytics package and sends SQL to PostgreSQL.</desc>
+
+  <defs>
+    <style>
+      text { font-family: Arial, Helvetica, sans-serif; fill: #162d3d; }
+      .eyebrow { font-size: 19px; font-weight: 700; letter-spacing: 2.5px; fill: #1b655a; }
+      .title { font-size: 53px; font-weight: 700; letter-spacing: -1.5px; }
+      .lane { fill: #f1f5f6; }
+      .lane-title { font-size: 20px; font-weight: 700; fill: #1b655a; }
+      .card { fill: #fff; stroke: #b6c6cb; stroke-width: 1.5; }
+      .core { fill: #e5f1ee; stroke: #608e85; }
+      .name { font-size: 28px; font-weight: 700; text-anchor: middle; }
+      .caption { font-size: 21px; fill: #435b68; text-anchor: middle; }
+      .edge { fill: none; stroke: #435b68; stroke-width: 2.5; stroke-linejoin: round; }
+      .optional { stroke: #1b655a; stroke-dasharray: 7 6; }
+      .edge-label { font-size: 21px; fill: #435b68; }
+      .optional-label { fill: #1b655a; }
+    </style>
+    <marker id="arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="4" markerHeight="4" orient="auto-start-reverse">
+      <path d="M0 0 10 5 0 10Z" fill="#435b68"/>
+    </marker>
+    <marker id="optional-arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="4" markerHeight="4" orient="auto">
+      <path d="M0 0 10 5 0 10Z" fill="#1b655a"/>
+    </marker>
+  </defs>
+
+  <path fill="#fff" d="M0 0h1600v900H0z"/>
+  <text class="eyebrow" x="48" y="46">SYSTEM ARCHITECTURE</text>
+  <text class="title" x="46" y="104">physique-analytics</text>
+
+  <g id="layers">
+    <rect class="lane" x="44" y="148" width="1512" height="108" rx="18"/>
+    <rect class="lane" x="44" y="353" width="1512" height="108" rx="18"/>
+    <rect class="lane" x="44" y="552" width="1512" height="108" rx="18"/>
+    <rect class="lane" x="44" y="755" width="1512" height="108" rx="18"/>
+    <text class="lane-title" x="66" y="209">Clients</text>
+    <text class="lane-title" x="66" y="414">Backend</text>
+    <text class="lane-title" x="66" y="613">Data</text>
+    <text class="lane-title" x="66" y="816">Local tooling</text>
+  </g>
+
+  <g id="connections">
+    <g id="browser-web">
+      <path class="edge" d="M397 208H551" marker-end="url(#arrow)"/>
+      <text class="edge-label" x="474" y="193" text-anchor="middle">Pages &amp; forms</text>
+    </g>
+    <g id="web-auth">
+      <path class="edge" d="M795 208H902" marker-start="url(#arrow)" marker-end="url(#arrow)"/>
+      <text class="edge-label" x="848" y="193" text-anchor="middle">Sessions</text>
+    </g>
+    <g id="ios-auth">
+      <path class="edge" d="M1268 208H1146" marker-start="url(#arrow)" marker-end="url(#arrow)"/>
+      <text class="edge-label" x="1207" y="193" text-anchor="middle">Sessions</text>
+    </g>
+    <g id="web-api">
+      <path class="edge" d="M673 242V309H751V368" marker-start="url(#arrow)" marker-end="url(#arrow)"/>
+      <text class="edge-label" x="684" y="296">Server-side REST + JWT</text>
+    </g>
+    <g id="ios-api">
+      <path class="edge" d="M1396 242V309H916V368" marker-start="url(#arrow)" marker-end="url(#arrow)"/>
+      <text class="edge-label" x="1156" y="296" text-anchor="middle">REST logging &amp; sync</text>
+    </g>
+    <g id="api-analytics">
+      <path class="edge" d="M986 413H1126" marker-end="url(#arrow)"/>
+      <text class="edge-label" x="1057" y="398" text-anchor="middle">Calls</text>
+    </g>
+    <g id="api-pool">
+      <path class="edge" d="M828 446V567" marker-start="url(#arrow)" marker-end="url(#arrow)"/>
+      <text class="edge-label" x="845" y="515">Records &amp; plan settings</text>
+    </g>
+    <g id="pool-postgres">
+      <path class="edge" d="M988 607H1126" marker-start="url(#arrow)" marker-end="url(#arrow)"/>
+    </g>
+    <g id="browser-r2">
+      <path class="edge optional" d="M309 240V567" marker-end="url(#optional-arrow)"/>
+      <text class="edge-label optional-label" x="326" y="515">Signed photo reads</text>
+    </g>
+    <g id="claude-mcp">
+      <path class="edge" d="M663 815H835" marker-start="url(#arrow)" marker-end="url(#arrow)"/>
+      <text class="edge-label" x="749" y="800" text-anchor="middle">MCP over stdio</text>
+    </g>
+    <g id="mcp-analytics">
+      <path class="edge" d="M1115 815H1530V413H1492" marker-end="url(#arrow)"/>
+      <text class="edge-label" x="1321" y="800" text-anchor="middle">Calls</text>
+    </g>
+    <g id="mcp-postgres">
+      <path class="edge" d="M976 770V712H1309V645" marker-start="url(#arrow)" marker-end="url(#arrow)"/>
+      <text class="edge-label" x="1143" y="699" text-anchor="middle">Direct SQL</text>
+    </g>
+  </g>
+
+  <g id="components">
+    <g id="browser">
+      <rect class="card" x="223" y="166" width="172" height="72" rx="12"/>
+      <text class="name" x="309" y="212">Browser</text>
+    </g>
+    <g id="web">
+      <rect class="card" x="555" y="166" width="236" height="72" rx="12"/>
+      <text class="name" x="673" y="198">Next.js Web</text>
+      <text class="caption" x="673" y="224">Vercel</text>
+    </g>
+    <g id="auth">
+      <rect class="card" x="906" y="166" width="236" height="72" rx="12"/>
+      <text class="name" x="1024" y="212">Supabase Auth</text>
+    </g>
+    <g id="ios">
+      <rect class="card" x="1272" y="166" width="248" height="72" rx="12"/>
+      <text class="name" x="1396" y="198">SwiftUI app</text>
+      <text class="caption" x="1396" y="224">iPhone with HealthKit</text>
+    </g>
+    <g id="api">
+      <rect class="card core" x="671" y="372" width="313" height="70" rx="12"/>
+      <text class="name" x="828" y="403">Go REST API</text>
+      <text class="caption" x="828" y="429">Google Cloud Run</text>
+    </g>
+    <g id="analytics">
+      <rect class="card core" x="1130" y="372" width="358" height="70" rx="12"/>
+      <text class="name" x="1309" y="403">Shared analytics</text>
+      <text class="caption" x="1309" y="429">Go package</text>
+    </g>
+    <g id="r2">
+      <rect class="card" x="223" y="571" width="279" height="70" rx="12"/>
+      <text class="name" x="363" y="602">Cloudflare R2</text>
+      <text class="caption" x="363" y="628">Optional photo storage</text>
+    </g>
+    <g id="pool">
+      <rect class="card" x="671" y="571" width="313" height="70" rx="12"/>
+      <text class="name" x="828" y="602">Supavisor</text>
+      <text class="caption" x="828" y="628">Supabase transaction pool</text>
+    </g>
+    <g id="postgres">
+      <rect class="card" x="1130" y="571" width="358" height="70" rx="12"/>
+      <text class="name" x="1309" y="602">PostgreSQL 17</text>
+      <text class="caption" x="1309" y="628">Supabase</text>
+    </g>
+    <g id="claude">
+      <rect class="card" x="443" y="774" width="216" height="70" rx="12"/>
+      <text class="name" x="551" y="819">Claude Code</text>
+    </g>
+    <g id="mcp">
+      <rect class="card" x="839" y="774" width="274" height="70" rx="12"/>
+      <text class="name" x="976" y="805">Go MCP server</text>
+      <text class="caption" x="976" y="831">Local process</text>
+    </g>
+  </g>
+</svg>

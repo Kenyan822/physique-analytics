@@ -4,6 +4,8 @@
 
 ## 全体構成
 
+README の構成図は [SVG 原本](../images/architecture.svg) を編集し、リポジトリルートで `rsvg-convert --width 1920 --output docs/images/architecture.png docs/images/architecture.svg` を実行して PNG を再生成する。
+
 ```
 ┌──────────────────┐      ┌──────────────────┐
 │   iOS (Swift)    │      │   Web (Next.js)  │
