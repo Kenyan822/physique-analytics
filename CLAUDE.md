@@ -380,7 +380,7 @@ cd reference && python3 analysis/analyze.py
 | `web/` | Next.js。入力と最小限のサマリ表示 |
 | `ios/` | Swift。ジムでの高速入力と HealthKit 連携 |
 | `reference/analysis/` | Phase 0 プロトタイプ（Python）。**Go 移植の検証基準**。本番経路からは外れている |
-| `docs/` | ドキュメント。**入口は [docs/README.md](docs/README.md)**（pj-create と同じ構成。置き場所と書き方の約束はそこ） |
+| `docs/` | ドキュメント。**入口は [docs/README.md](docs/README.md)**（ドキュメントの置き場所と書き方もそこにまとめている） |
 | `docs/06-adr/` | 設計判断の記録 |
 | `docs/04-development/go/` | **Go の学び**（公開する。上記ルール） |
 | `docs/04-development/swift/` | **Swift / iOS の学びと仕組み**（公開する） |
