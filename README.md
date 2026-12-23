@@ -6,13 +6,12 @@ A personal fitness app that brings workouts, meals, and body composition togethe
 
 ## Screenshots
 
-The Web app is shown with four weeks of fictional training, meal, and body-composition records.
+The iOS app is shown with fictional workout, meal, and body composition records.
 
-| Workout logging | Nutrition dashboard |
-| --- | --- |
-| ![Workout logging screen with the next bench press set prefilled and today's completed sets](docs/images/workout-log.png) | ![Nutrition screen with daily calorie and macro targets alongside logged meals](docs/images/nutrition.png) |
-| **Daily training summary** | **Monthly targets** |
-| ![Daily dashboard with exercise counts, total training volume, and sets by exercise](docs/images/daily-summary.png) | ![Planning screen with editable phases and projected monthly body composition targets](docs/images/monthly-targets.png) |
+| Workout logging | Nutrition | Daily summary |
+| --- | --- | --- |
+| <img src="docs/images/ios-workout-log.png" width="180" alt="iOS workout log with bench press sets and a squat set prefilled from the previous workout"> | <img src="docs/images/ios-nutrition.png" width="180" alt="iOS nutrition log with remaining calories and macros and two logged meals"> | <img src="docs/images/ios-daily-summary.png" width="180" alt="iOS daily summary with nutrition totals, workout sets, weight, and body fat percentage"> |
+| Log sets with weight, reps, and reps in reserve. | See how much of your daily nutrition budget remains. | Review nutrition, training, and body composition for one day. |
 
 ## Architecture
 
